@@ -1,0 +1,247 @@
+{
+  "contractVersion": 1,
+  "packageName": "com.example.cloudtown.p62c0a1b",
+  "components": [
+    {
+      "contractId": "entity:f1f6f53c75304315",
+      "semanticAnchor": "f1f6f53c75304315",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 613,
+        "endLine": 618,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.house",
+      "label": "小屋",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.house"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "houses",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.HOUSE)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "contractId": "entity:f3faea00b16780f8",
+      "semanticAnchor": "f3faea00b16780f8",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 636,
+        "endLine": 641,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.tree",
+      "label": "大树",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.tree"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "tree",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.TREE)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "contractId": "entity:a33bfd20f11d3deb",
+      "semanticAnchor": "a33bfd20f11d3deb",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 659,
+        "endLine": 664,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.windmill",
+      "label": "风车",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.windmill"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "windmill",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.WINDMILL)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "contractId": "entity:8d05c7bf4b575080",
+      "semanticAnchor": "8d05c7bf4b575080",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 700,
+        "endLine": 705,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.lamp",
+      "label": "路灯",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.lamp"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "lampsGroup",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.STREETLAMP)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "contractId": "entity:92293f27ec33f050",
+      "semanticAnchor": "92293f27ec33f050",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 750,
+        "endLine": 755,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.cloud",
+      "label": "立体云朵",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.cloud"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "cloud",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.CLOUD)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "contractId": "entity:f6f33742d1ea1b8a",
+      "semanticAnchor": "f6f33742d1ea1b8a",
+      "kind": "entity",
+      "source": {
+        "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
+        "line": 773,
+        "endLine": 778,
+        "symbol": "CloudTown3DViewport"
+      },
+      "semanticId": "cloudtown.celestial",
+      "label": "天际日月",
+      "runtimeSelector": {
+        "semanticId": "cloudtown.celestial"
+      },
+      "stateSources": [
+        "value"
+      ],
+      "actions": [
+        {
+          "key": "click",
+          "parameters": []
+        }
+      ],
+      "binding": {
+        "kind": "spatial",
+        "ownerExpression": "celestial",
+        "sdkComponentDeclaration": true,
+        "sdkActionRegistration": true,
+        "actionHandlers": [
+          {
+            "key": "click",
+            "body": "{\n                        onTapInteractable(TownInteractable.CELESTIAL)\n                        true\n                    }",
+            "symbols": [
+              "CloudTown3DViewport"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "unresolved": []
+}
