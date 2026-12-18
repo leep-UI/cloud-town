@@ -88,3 +88,10 @@ pico-cli app launch com.example.cloudtown.p62c0a1b -d <device-id>
 
 - 本工程 **未使用任何来源不明第三方素材**。
 - `app/src/main/assets/` 下的全部 **57 个 `.usdz` 3D 模型** 与 `app/src/main/assets/audio/` 下的 **10 个 `.wav` 音频文件** 均由仓库内 [tools/generate_cloud_town_assets.py](tools/generate_cloud_town_assets.py) 纯程序化生成；全 UI 与空间交互完全基于 PICO Spatial SDK 6.2.8 原生构建（零 Material / Material3 依赖）。
+
+---
+
+## 下载与许可证
+
+- **APK 下载**：见 GitHub Releases 最新版 `cloud-town-v1.0`：[https://github.com/leep-UI/cloud-town/releases/tag/v1.0](https://github.com/leep-UI/cloud-town/releases/tag/v1.0)（附件 `app-debug.apk`，`versionName = 1.0`，`47,373,393` bytes）。
+- **开源许可证**：本项目采用 **MIT License** 开源，详见根目录 [LICENSE](LICENSE) 文件。
