@@ -69,8 +69,8 @@ fun SeasonAtlasWindow(
         palette = palette,
         highlighted = glowActive,
         modifier = modifier
-            .width(282.dp)
-            .height(512.dp),
+            .width(272.dp)
+            .height(496.dp),
     ) {
         Column(
             modifier = Modifier
@@ -86,7 +86,7 @@ fun SeasonAtlasWindow(
             ) {
                 Text(
                     text = "云端手账",
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     style = PicoTheme.typography.titleMedium,
                     color = palette.titleColor,
@@ -99,11 +99,11 @@ fun SeasonAtlasWindow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(palette.badgeBg)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
                             text = "${uiState.unlockedStamps.size}/${TownWish.entries.size} · 专注${uiState.focusCompletedCount}",
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelMedium,
                             color = palette.badgeText,
@@ -164,7 +164,7 @@ fun SeasonAtlasWindow(
                         }
                         Text(
                             text = wish.stampName,
-                            fontSize = 13.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.bodyMedium,
                             color = if (unlocked) palette.titleColor else palette.mutedColor,
@@ -173,7 +173,7 @@ fun SeasonAtlasWindow(
                         )
                         Text(
                             text = if (unlocked) "已点亮" else "需${wish.requiredWeather.displayName}",
-                            fontSize = 11.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelSmall,
                             color = if (unlocked) palette.accentColor else palette.mutedColor,
@@ -242,7 +242,7 @@ fun SeasonAtlasWindow(
                 ) {
                     Text(
                         text = activePostcard?.title ?: "愿望信箱 · 云端明信片",
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.labelLarge,
                         color = if (activePostcard != null) palette.accentColor else palette.mutedColor,
@@ -251,7 +251,7 @@ fun SeasonAtlasWindow(
                     if (activePostcard != null) {
                         Text(
                             text = "${uiState.selectedPostcardIndex + 1}/${uiState.postcards.size} (${activePostcard.weatherBadge})",
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelSmall,
                             color = palette.badgeText,
@@ -260,34 +260,11 @@ fun SeasonAtlasWindow(
                 }
                 Text(
                     text = activePostcard?.message ?: "完成心愿、专注或温和照拂，小人会抬头挥手寄出明信片（本地保存）。",
-                    fontSize = 11.5.sp,
-                    lineHeight = 14.5.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.Medium,
                     style = PicoTheme.typography.bodySmall,
                     color = if (activePostcard != null) palette.bodyColor else palette.mutedColor,
-                )
-            }
-
-            // 诚实标注：已实现能力 vs 未来演进蓝图
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(palette.cardSurface.copy(alpha = 0.65f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(
-                    text = "已实现：MR透视·拖拽花雨·空间声场·HMD回望·本地存档",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.bodyColor,
-                )
-                Text(
-                    text = "未来演进：四季主题岛 · 真实天气同步 · 双人共享浮空岛",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.mutedColor,
                 )
             }
 
@@ -295,7 +272,7 @@ fun SeasonAtlasWindow(
                 onClick = onRestart,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(34.dp)
+                    .height(38.dp)
                     .semantics { contentDescription = "重新开始" },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (uiState.isCelebration) palette.accentColor else palette.cardSurface,
@@ -304,7 +281,7 @@ fun SeasonAtlasWindow(
             ) {
                 Text(
                     text = if (uiState.isCelebration) "庆典 · 一键重置存档" else "重新开始 / 清空存档",
-                    fontSize = 13.5.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
                     style = PicoTheme.typography.titleSmall,
                 )
@@ -324,12 +301,12 @@ private fun DecorationChip(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (unlocked) palette.cardActiveSurface else palette.progressTrack)
-            .padding(horizontal = 4.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = name,
-            fontSize = 11.5.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Bold,
             style = PicoTheme.typography.labelSmall,
             color = if (unlocked) palette.accentContentColor else palette.mutedColor,

@@ -271,6 +271,7 @@ fun WishCenterWindow(
             // 简洁状态与居民播报
             val bottomLine = if (
                 uiState.feedbackMessage.startsWith("轻触") ||
+                uiState.feedbackMessage.startsWith("点击") ||
                 uiState.feedbackMessage.startsWith("拨动")
             ) {
                 uiState.residentNote

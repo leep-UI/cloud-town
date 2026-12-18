@@ -21,12 +21,12 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 internal const val TAG_SCENE = "CloudTown3D"
-internal const val ISLAND_SCALE = 0.90f
-internal val ISLAND_BASE_POS = Vector3(0f, 0.00f, 0.04f)
+internal const val ISLAND_SCALE = 0.76f
+internal val ISLAND_BASE_POS = Vector3(0f, 0.045f, 0.02f)
 internal const val ISLAND_TILT_X = 22f
-internal const val CLOUD_SCALE = 0.70f
-internal val CLOUD_BASE_POS = Vector3(0f, 0.305f, 0.08f)
-internal val CELESTIAL_BASE_POS = Vector3(0.44f, 0.325f, 0.08f)
+internal const val CLOUD_SCALE = 0.60f
+internal val CLOUD_BASE_POS = Vector3(0f, 0.382f, 0.04f)
+internal val CELESTIAL_BASE_POS = Vector3(0.30f, 0.42f, 0.04f)
 internal val FLOWERBED_LOCAL_POS = Vector3(-0.22f, 0.014f, 0.11f)
 internal val ARM_L_ORIGIN = Vector3(-0.036f, 0.072f, 0.005f)
 internal val ARM_R_ORIGIN = Vector3(0.036f, 0.072f, 0.005f)
@@ -97,6 +97,7 @@ internal class CloudTownSceneRefs {
     var lampLeftLightEntity: Entity? = null
     var lampRightLightEntity: Entity? = null
     var islandRoot: Entity? = null
+    var islandBaseEntity: Entity? = null
 
     var cloudRoot: Entity? = null
     var cloudBodyEntity: Entity? = null
@@ -164,14 +165,14 @@ internal fun findChildNamed(root: Entity, targetName: String): Entity? {
 
 internal fun celestialArcPosition(timeOfDay: Float, focusProgress: Float, isFocusRunning: Boolean): Vector3 {
     val t = if (isFocusRunning) (0.38f + focusProgress.coerceIn(0f, 1f) * 0.42f) else timeOfDay.coerceIn(0f, 1f)
-    val arcX = 0.23f + t * 0.20f
+    val arcX = 0.22f + t * 0.17f
     val arcY = if (t < 0.80f) {
         val dayFrac = (t / 0.80f).coerceIn(0f, 1f)
-        0.19f + sin(dayFrac * Math.PI.toFloat()) * 0.17f
+        0.355f + sin(dayFrac * Math.PI.toFloat()) * 0.075f
     } else {
-        0.31f
+        0.395f
     }
-    return Vector3(arcX, arcY, 0.08f)
+    return Vector3(arcX, arcY, 0.04f)
 }
 
 internal fun isCloudInFlowerbedZone(offsetX: Float, offsetZ: Float): Boolean {
@@ -213,67 +214,67 @@ internal suspend fun populateWeatherParticles(
 
     val rList = mutableListOf<ParticleInstance>()
     runCatching { Entity.loadSuspend("asset://rain_drop.usdz") }.getOrNull()?.let { proto ->
-        (0 until 32).forEach { i ->
+        (0 until 56).forEach { i ->
             val inst = (if (i == 0) proto else proto.clone(cloneOpts)) ?: return@forEach
             inst.enabled = false
-            val col = i % 8
-            val row = i / 8
-            val bx = -0.175f + col * 0.050f + ((row % 2) * 0.012f)
-            val bz = -0.07f + row * 0.068f
+            val col = i % 14
+            val row = i / 14
+            val bx = -0.26f + col * 0.040f + ((row % 2) * 0.014f)
+            val bz = -0.14f + row * 0.085f
             inst.components.set(
                 TransformComponent(
                     Vector3(bx, 0.14f, bz),
-                    Rotation3D(0f, RotationAxis3D.Y).toQuaternion(),
-                    Vector3(0.95f, 0.95f, 0.95f),
+                    Rotation3D(-9f, RotationAxis3D.Z).toQuaternion(),
+                    Vector3(1.0f, 1.0f, 1.0f),
                 )
             )
             addToScene(inst)
             refs.allOwnedEntities.add(inst)
-            rList.add(ParticleInstance(inst, (i * 0.13f) % 1f, bx, bz, 1.48f + (i % 4) * 0.18f))
+            rList.add(ParticleInstance(inst, (i * 0.11f) % 1f, bx, bz, 1.55f + (i % 4) * 0.22f))
         }
     }
     refs.rainParticles = rList
 
     val sList = mutableListOf<ParticleInstance>()
     runCatching { Entity.loadSuspend("asset://snow_flake.usdz") }.getOrNull()?.let { proto ->
-        (0 until 26).forEach { i ->
+        (0 until 44).forEach { i ->
             val inst = (if (i == 0) proto else proto.clone(cloneOpts)) ?: return@forEach
             inst.enabled = false
-            val col = i % 7
-            val row = i / 7
-            val bx = -0.25f + col * 0.082f + ((row % 2) * 0.020f)
-            val bz = -0.14f + row * 0.070f
+            val col = i % 11
+            val row = i / 11
+            val bx = -0.32f + col * 0.064f + ((row % 2) * 0.022f)
+            val bz = -0.18f + row * 0.10f
             inst.components.set(
                 TransformComponent(
                     Vector3(bx, 0.22f, bz),
                     Rotation3D(0f, RotationAxis3D.Y).toQuaternion(),
-                    Vector3(0.92f, 0.92f, 0.92f),
+                    Vector3(1.0f, 1.0f, 1.0f),
                 )
             )
             addToScene(inst)
             refs.allOwnedEntities.add(inst)
-            sList.add(ParticleInstance(inst, (i * 0.17f) % 1f, bx, bz, 0.36f + (i % 3) * 0.08f))
+            sList.add(ParticleInstance(inst, (i * 0.15f) % 1f, bx, bz, 0.38f + (i % 3) * 0.09f))
         }
     }
     refs.snowParticles = sList
 
     val wList = mutableListOf<ParticleInstance>()
     runCatching { Entity.loadSuspend("asset://wind_leaf.usdz") }.getOrNull()?.let { proto ->
-        (0 until 24).forEach { i ->
+        (0 until 42).forEach { i ->
             val inst = (if (i == 0) proto else proto.clone(cloneOpts)) ?: return@forEach
             inst.enabled = false
-            val by = -0.01f + (i % 6) * 0.048f
-            val bz = -0.13f + (i / 6) * 0.068f
+            val by = -0.02f + (i % 7) * 0.048f
+            val bz = -0.18f + (i / 7) * 0.070f
             inst.components.set(
                 TransformComponent(
                     Vector3(0f, by, bz),
                     Rotation3D(0f, RotationAxis3D.Y).toQuaternion(),
-                    Vector3(0.95f, 0.95f, 0.95f),
+                    Vector3(1.0f, 1.0f, 1.0f),
                 )
             )
             addToScene(inst)
             refs.allOwnedEntities.add(inst)
-            wList.add(ParticleInstance(inst, (i * 0.16f) % 1f, by, bz, 0.78f + (i % 4) * 0.14f))
+            wList.add(ParticleInstance(inst, (i * 0.14f) % 1f, by, bz, 0.92f + (i % 4) * 0.16f))
         }
     }
     refs.windParticles = wList
@@ -304,16 +305,17 @@ internal suspend fun populateResidentsAndNightProps(
     )
 
     val specs = listOf(
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.25f,  0.26f, -0.07f,  0.35f, 0f, 0f, -0.20f, -0.10f, -0.23f,  0.23f, -0.22f,  0.27f, -0.21f,  0.28f),
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.08f,  0.36f, -0.24f,  0.29f, 0f, 0f, -0.16f, -0.10f, -0.17f,  0.26f, -0.13f,  0.34f, -0.12f,  0.33f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.04f,  0.36f, -0.14f,  0.24f, 0f, 0f, -0.03f, -0.16f, -0.08f,  0.25f, -0.03f,  0.33f, -0.03f,  0.34f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.20f,  0.34f,  0.03f,  0.23f, 0f, 0f,  0.05f, -0.16f,  0.09f,  0.25f,  0.11f,  0.33f,  0.08f,  0.33f),
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.19f,  0.22f,  0.01f,  0.27f, 0f, 0f,  0.17f, -0.10f, -0.15f,  0.21f, -0.16f,  0.24f, -0.16f,  0.25f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.02f,  0.25f,  0.18f,  0.32f, 0f, 0f, -0.23f, -0.09f,  0.16f,  0.22f,  0.10f,  0.26f,  0.13f,  0.26f),
-        Spec(ResidentRole.PAIR_CHAT,  false,  0.16f,  0.25f,  0.16f,  0.25f, 0.24f, 0.26f,  0.21f, -0.11f,  0.19f,  0.23f,  0.17f,  0.26f,  0.18f,  0.25f),
-        Spec(ResidentRole.PAIR_CHAT,  false,  0.24f,  0.26f,  0.24f,  0.26f, 0.16f, 0.25f,  0.25f, -0.10f,  0.25f,  0.21f,  0.24f,  0.25f,  0.24f,  0.24f),
-        Spec(ResidentRole.POND_ORBIT, false,  0.17f,  0.02f,  0.17f,  0.02f, 0f, 0f,  0.14f, -0.12f,  0.15f,  0.17f,  0.16f,  0.14f,  0.14f,  0.18f),
-        Spec(ResidentRole.TREE_REST,  false, -0.34f,  0.01f, -0.28f,  0.05f, 0f, 0f, -0.35f, -0.04f, -0.28f,  0.17f, -0.31f,  0.12f, -0.28f,  0.17f),
+        // 避雨目标 (sx, sz) 明确聚拢在三栋小屋屋檐正下方 (-0.11..-0.09)；入夜 (nx, nz) 围聚左右路灯旁；雪天 (wx, wz) 围绕右前雪人 (0.26, 0.24)
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.25f,  0.26f, -0.07f,  0.35f, 0f, 0f, -0.25f, -0.10f, -0.33f,  0.16f,  0.14f,  0.20f, -0.21f,  0.28f),
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.08f,  0.36f, -0.24f,  0.29f, 0f, 0f, -0.18f, -0.09f, -0.27f,  0.12f,  0.17f,  0.29f, -0.12f,  0.33f),
+        Spec(ResidentRole.PLAZA_WALK, true,   0.04f,  0.36f, -0.14f,  0.24f, 0f, 0f, -0.12f, -0.10f, -0.20f,  0.15f,  0.25f,  0.34f, -0.03f,  0.34f),
+        Spec(ResidentRole.PLAZA_WALK, true,   0.20f,  0.34f,  0.03f,  0.23f, 0f, 0f, -0.05f, -0.11f, -0.32f,  0.26f,  0.34f,  0.31f,  0.08f,  0.33f),
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.19f,  0.22f,  0.01f,  0.27f, 0f, 0f,  0.02f, -0.11f, -0.21f,  0.27f,  0.37f,  0.22f, -0.16f,  0.25f),
+        Spec(ResidentRole.PLAZA_WALK, true,   0.02f,  0.25f,  0.18f,  0.32f, 0f, 0f,  0.08f, -0.11f,  0.20f,  0.15f,  0.33f,  0.13f,  0.13f,  0.26f),
+        Spec(ResidentRole.PAIR_CHAT,  false,  0.16f,  0.25f,  0.16f,  0.25f, 0.24f, 0.26f,  0.14f, -0.10f,  0.27f,  0.12f,  0.23f,  0.12f,  0.18f,  0.25f),
+        Spec(ResidentRole.PAIR_CHAT,  false,  0.24f,  0.26f,  0.24f,  0.26f, 0.16f, 0.25f,  0.20f, -0.09f,  0.34f,  0.16f,  0.15f,  0.15f,  0.24f,  0.24f),
+        Spec(ResidentRole.POND_ORBIT, false,  0.17f,  0.02f,  0.17f,  0.02f, 0f, 0f,  0.26f, -0.10f,  0.21f,  0.27f,  0.20f,  0.33f,  0.14f,  0.18f),
+        Spec(ResidentRole.TREE_REST,  false, -0.34f,  0.01f, -0.28f,  0.05f, 0f, 0f, -0.31f, -0.08f,  0.32f,  0.26f,  0.30f,  0.34f, -0.28f,  0.17f),
     )
 
     val cloneIndependent = Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = false)
@@ -374,24 +376,24 @@ internal suspend fun populateResidentsAndNightProps(
     val cloneShared = Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = true)
     val ffList = mutableListOf<FireflyInstance>()
     runCatching { Entity.loadSuspend("asset://firefly_dot.usdz") }.getOrNull()?.let { proto ->
-        (0 until 14).forEach { i ->
+        (0 until 28).forEach { i ->
             val inst = (if (i == 0) proto else proto.clone(cloneShared)) ?: return@forEach
             inst.enabled = false
-            val ang = (i / 14f) * (Math.PI.toFloat() * 2f)
-            val rad = 0.09f + (i % 3) * 0.11f
+            val ang = (i / 28f) * (Math.PI.toFloat() * 2f)
+            val rad = 0.08f + (i % 4) * 0.095f
             val fx = cos(ang) * rad
-            val fz = 0.12f + sin(ang) * rad * 0.75f
-            val fy = meadowHeightLocal(fx, fz) + 0.055f + (i % 4) * 0.024f
+            val fz = 0.10f + sin(ang) * rad * 0.80f
+            val fy = meadowHeightLocal(fx, fz) + 0.048f + (i % 5) * 0.024f
             inst.components.set(
                 TransformComponent(
                     Vector3(fx, fy, fz),
                     Rotation3D(0f, RotationAxis3D.Y).toQuaternion(),
-                    Vector3(1f, 1f, 1f),
+                    Vector3(1.1f, 1.1f, 1.1f),
                 )
             )
             inst.setParent(islandParent)
             refs.allOwnedEntities.add(inst)
-            ffList.add(FireflyInstance(inst, fx, fy, fz, i * 0.85f))
+            ffList.add(FireflyInstance(inst, fx, fy, fz, i * 0.72f))
         }
     }
     refs.fireflies = ffList
@@ -437,30 +439,30 @@ internal fun applyWeatherToScene(
     when {
         isNight -> {
             refs.keyLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.46f, 0.60f, 0.92f, 1f)
-                intensity = 1080f
+                color = Color4(0.22f, 0.34f, 0.78f, 1f)
+                intensity = 420f
             }
             refs.fillLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.32f, 0.42f, 0.68f, 1f)
-                intensity = 620f
+                color = Color4(0.12f, 0.20f, 0.50f, 1f)
+                intensity = 220f
             }
             refs.rimLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.60f, 0.76f, 1.0f, 1f)
-                intensity = 820f
+                color = Color4(0.32f, 0.50f, 0.96f, 1f)
+                intensity = 380f
             }
         }
         weather == WeatherType.RAIN -> {
             refs.keyLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.70f, 0.79f, 0.92f, 1f)
-                intensity = 1520f
+                color = Color4(0.62f, 0.74f, 0.90f, 1f)
+                intensity = 1350f
             }
             refs.fillLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.54f, 0.66f, 0.82f, 1f)
-                intensity = 680f
+                color = Color4(0.46f, 0.60f, 0.78f, 1f)
+                intensity = 580f
             }
             refs.rimLightEntity?.components?.get<DirectionalLightComponent>()?.apply {
-                color = Color4(0.76f, 0.86f, 0.98f, 1f)
-                intensity = 720f
+                color = Color4(0.70f, 0.84f, 0.98f, 1f)
+                intensity = 680f
             }
         }
         weather == WeatherType.SNOW -> {
@@ -551,53 +553,96 @@ internal fun applyWeatherToScene(
         tintSubtree(it, sunTone, Color4(sunTone.red * pulseGlow, sunTone.green * 0.65f, sunTone.blue * 0.22f, 1f))
     }
 
-    // 3. 居民夜间肤色柔化
-    val faceTone = if (isNight) Color4(0.76f, 0.67f, 0.62f, 1f) else Color4(0.95f, 0.84f, 0.74f, 1f)
+    // 3. 居民肤色（提升温暖度并降低苍白感，夜晚适度收敛）
+    val faceTone = if (isNight) Color4(0.74f, 0.58f, 0.48f, 1f) else Color4(0.92f, 0.73f, 0.58f, 1f)
     refs.residents.forEach { r ->
         tintMeshNamed(r.entity, "ResidentHead", faceTone)
     }
 
-    // 4. 云朵着色与分层树冠响应
+    // 4. 云朵着色、岛面昼夜深蓝/雨天湿润反光、池塘结冰与分层树冠响应
     refs.cloudBodyEntity?.let { body ->
         val cloudColor = when {
-            weather == WeatherType.RAIN -> Color4(0.56f, 0.63f, 0.75f, 1f)
-            isNight -> Color4(0.72f, 0.80f, 0.94f, 1f)
-            dayPhase == DayPhase.DUSK -> Color4(0.98f, 0.86f, 0.78f, 1f)
-            weather == WeatherType.SNOW -> Color4(0.95f, 0.97f, 1.0f, 1f)
-            else -> Color4(0.99f, 0.98f, 0.96f, 1f)
+            weather == WeatherType.RAIN -> Color4(0.38f, 0.46f, 0.60f, 1f)
+            isNight -> Color4(0.56f, 0.68f, 0.92f, 1f)
+            dayPhase == DayPhase.DUSK -> Color4(0.98f, 0.84f, 0.76f, 1f)
+            weather == WeatherType.SNOW -> Color4(0.96f, 0.98f, 1.0f, 1f)
+            else -> Color4(1.0f, 0.99f, 0.98f, 1f)
         }
         val cloudEmissive = when {
-            weather == WeatherType.RAIN -> Color4(0.05f, 0.07f, 0.10f, 1f)
-            isNight -> Color4(0.14f, 0.18f, 0.28f, 1f)
-            else -> Color4(0.14f, 0.15f, 0.18f, 1f)
+            weather == WeatherType.RAIN -> Color4(0.02f, 0.04f, 0.08f, 1f)
+            isNight -> Color4(0.08f, 0.14f, 0.28f, 1f)
+            else -> Color4(0.22f, 0.23f, 0.26f, 1f)
         }
         tintSubtree(body, cloudColor, cloudEmissive)
     }
 
-    refs.treeRoot?.let { tr ->
-        val leafTint = when {
-            weather == WeatherType.RAIN -> Color4(0.30f, 0.76f, 0.38f, 1f)
-            isNight -> Color4(0.28f, 0.50f, 0.34f, 1f)
-            weather == WeatherType.SNOW -> Color4(0.36f, 0.62f, 0.44f, 1f)
-            dayPhase == DayPhase.DUSK -> Color4(0.52f, 0.66f, 0.34f, 1f)
-            else -> Color4(0.44f, 0.68f, 0.40f, 1f)
+    refs.islandBaseEntity?.let { base ->
+        val grassBase = when {
+            isNight -> Color4(0.32f, 0.42f, 0.72f, 1f)
+            weather == WeatherType.RAIN -> Color4(0.76f, 0.86f, 0.90f, 1f)
+            else -> Color4(1.0f, 1.0f, 1.0f, 1f)
         }
-        tintMeshNamed(tr, "TreeCanopy", leafTint)
+        val grassEmissive = when {
+            isNight -> Color4(0.01f, 0.03f, 0.08f, 1f)
+            weather == WeatherType.RAIN -> Color4(0.02f, 0.05f, 0.06f, 1f)
+            else -> Color4(0.03f, 0.04f, 0.02f, 1f)
+        }
+        val grassRoughness = if (weather == WeatherType.RAIN) 0.20f else 0.90f
+        styleMeshNamed(base, "IslandGrass", grassBase, grassEmissive, grassRoughness)
+
+        val earthBase = if (isNight) Color4(0.38f, 0.44f, 0.68f, 1f) else Color4(1.0f, 1.0f, 1.0f, 1f)
+        styleMeshNamed(base, "IslandSoil", earthBase, Color4(0.01f, 0.01f, 0.02f, 1f), 0.94f)
+        styleMeshNamed(base, "IslandTerra", earthBase, Color4(0.02f, 0.02f, 0.02f, 1f), 0.92f)
     }
 
-    // 5. 因果花圃（干枯 vs 拖云降雨后绽放）与池塘/水洼/雪毯切换
+    refs.pondEntity?.let { pnd ->
+        val waterBase = when {
+            weather == WeatherType.SNOW -> Color4(0.76f, 0.92f, 1.0f, 1f)
+            isNight -> Color4(0.14f, 0.28f, 0.58f, 1f)
+            weather == WeatherType.RAIN -> Color4(0.24f, 0.66f, 0.92f, 1f)
+            else -> Color4(0.20f, 0.62f, 0.84f, 1f)
+        }
+        val waterEmissive = when {
+            weather == WeatherType.SNOW -> Color4(0.34f, 0.48f, 0.64f, 1f)
+            isNight -> Color4(0.03f, 0.08f, 0.18f, 1f)
+            else -> Color4(0.06f, 0.18f, 0.26f, 1f)
+        }
+        val waterRoughness = when (weather) {
+            WeatherType.RAIN -> 0.08f
+            WeatherType.SNOW -> 0.10f
+            else -> 0.18f
+        }
+        styleMeshNamed(pnd, "PondWater", waterBase, waterEmissive, waterRoughness)
+    }
+
+    refs.treeRoot?.let { tr ->
+        val (lowTint, midTint, topTint) = when {
+            weather == WeatherType.RAIN -> Triple(Color4(0.10f, 0.42f, 0.16f, 1f), Color4(0.20f, 0.72f, 0.28f, 1f), Color4(0.42f, 0.88f, 0.36f, 1f))
+            isNight -> Triple(Color4(0.08f, 0.18f, 0.32f, 1f), Color4(0.16f, 0.32f, 0.48f, 1f), Color4(0.28f, 0.48f, 0.62f, 1f))
+            weather == WeatherType.SNOW -> Triple(Color4(0.18f, 0.36f, 0.28f, 1f), Color4(0.30f, 0.56f, 0.44f, 1f), Color4(0.48f, 0.74f, 0.58f, 1f))
+            dayPhase == DayPhase.DUSK -> Triple(Color4(0.22f, 0.36f, 0.16f, 1f), Color4(0.46f, 0.58f, 0.26f, 1f), Color4(0.72f, 0.74f, 0.32f, 1f))
+            else -> Triple(Color4(0.14f, 0.38f, 0.18f, 1f), Color4(0.26f, 0.60f, 0.24f, 1f), Color4(0.48f, 0.80f, 0.30f, 1f))
+        }
+        tintMeshNamed(tr, "TreeCanopyLow", lowTint)
+        tintMeshNamed(tr, "TreeCanopy", midTint)
+        tintMeshNamed(tr, "TreeCanopyTop", topTint)
+    }
+
+    // 5. 因果花圃（干枯 vs 降雨后放大绽放）与池塘/水洼/雪毯切换
     val bloomNow = isFlowerbedBlooming || weather == WeatherType.RAIN
     refs.flowerbedDryEntity?.enabled = !bloomNow
     refs.flowerbedBloomEntity?.enabled = bloomNow
+    val bloomScale = if (weather == WeatherType.RAIN) 1.22f else 1.06f
+    refs.flowerbedBloomEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(bloomScale, bloomScale, bloomScale))
 
-    val flowerScale = when (weather) {
+    val flowerScaleY = when (weather) {
         WeatherType.RAIN -> 1.35f
-        WeatherType.SUNNY -> 1.20f
+        WeatherType.SUNNY -> 1.18f
         WeatherType.WIND -> 1.05f
         WeatherType.SNOW -> 0.55f
         WeatherType.NIGHT -> 0.88f
     }
-    refs.flowersEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(flowerScale, flowerScale, flowerScale))
+    refs.flowersEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(1.0f, flowerScaleY, 1.0f))
 
     val pondScale = if (weather == WeatherType.RAIN) 1.08f else 1.0f
     refs.pondEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(pondScale, pondScale, pondScale))
@@ -681,4 +726,23 @@ internal fun tintMeshNamed(entity: Entity, targetName: String, base: Color4) {
         }
     }
     entity.getChildren().forEach { tintMeshNamed(it, targetName, base) }
+}
+
+internal fun styleMeshNamed(
+    entity: Entity,
+    targetName: String,
+    base: Color4,
+    emissive: Color4,
+    roughness: Float,
+) {
+    if (entity.getName() == targetName) {
+        entity.components.get<ModelComponent>()?.materials?.forEach { mat ->
+            if (mat is PhysicallyBasedMaterial) {
+                mat.setBaseColor(base)
+                mat.setEmissiveColor(emissive)
+                mat.setRoughness(roughness)
+            }
+        }
+    }
+    entity.getChildren().forEach { styleMeshNamed(it, targetName, base, emissive, roughness) }
 }

@@ -8,8 +8,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 862,
-        "endLine": 867,
+        "line": 907,
+        "endLine": 912,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.house",
@@ -48,8 +48,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 885,
-        "endLine": 890,
+        "line": 930,
+        "endLine": 935,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.tree",
@@ -88,8 +88,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 908,
-        "endLine": 913,
+        "line": 953,
+        "endLine": 958,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.windmill",
@@ -128,8 +128,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 949,
-        "endLine": 954,
+        "line": 994,
+        "endLine": 999,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.lamp",
@@ -168,8 +168,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 998,
-        "endLine": 1003,
+        "line": 1043,
+        "endLine": 1048,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.cloud",
@@ -208,8 +208,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 1021,
-        "endLine": 1026,
+        "line": 1066,
+        "endLine": 1071,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.celestial",

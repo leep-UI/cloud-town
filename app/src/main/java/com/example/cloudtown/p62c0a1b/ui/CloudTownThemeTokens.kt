@@ -50,10 +50,10 @@ fun rememberCloudTownPalette(
     return remember(weather, dayPhase, isCelebration) {
         when {
             weather == WeatherType.NIGHT || dayPhase == DayPhase.NIGHT -> CloudTownPalette(
-                panelWash = Color(0xE2162038),
-                cardSurface = Color(0xD6223154),
+                panelWash = Color(0xEE0B1328),
+                cardSurface = Color(0xE2152242),
                 cardActiveSurface = Color(0xFFFBBF24),
-                borderColor = Color(0xFF708CD4),
+                borderColor = Color(0xFF5678C8),
                 accentColor = Color(0xFFFCD34D),
                 accentContentColor = Color(0xFF1E1A0E),
                 titleColor = Color(0xFFFFFFFF),

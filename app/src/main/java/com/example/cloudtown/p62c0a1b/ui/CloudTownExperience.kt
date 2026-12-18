@@ -77,10 +77,10 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
     val spatialAudio = remember(context) { CloudTownSpatialAudioController(context.applicationContext) }
     val hmdTracker = remember { CloudTownHmdTracker() }
 
-    // 环绕浮窗可手势拖拽的三维偏移（CenterLeft/CenterRight 向内收缩，1220x1080 下 1920x1080 零裁切同框）
-    var leftWinOffset by remember { mutableStateOf(DpOffset3D(64.dp, 0.dp, 34.dp)) }
-    var rightWinOffset by remember { mutableStateOf(DpOffset3D((-64).dp, 0.dp, 34.dp)) }
-    var causalWinOffset by remember { mutableStateOf(DpOffset3D(0.dp, 0.dp, 34.dp)) }
+    // 环绕浮窗三维偏移：左右窗外移后退、中窗下移，确保与 3D 岛屿/云朵/风车/日月/居民零重叠且完整入框
+    var leftWinOffset by remember { mutableStateOf(DpOffset3D((-10).dp, 8.dp, (-22).dp)) }
+    var rightWinOffset by remember { mutableStateOf(DpOffset3D(10.dp, 8.dp, (-22).dp)) }
+    var causalWinOffset by remember { mutableStateOf(DpOffset3D(0.dp, 0.dp, 28.dp)) }
 
     // 1. 打开原生 MR 透视 Mixed Stage
     LaunchedEffect(Unit) {
@@ -177,7 +177,7 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "拖动云朵至花圃降雨 · 拨动太阳球切昼夜 · 凑近听空间声场",
+                            text = "点击云朵切换天气 · 点击日月切换昼夜 · 凑近听空间声场",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.bodyMedium,
@@ -195,12 +195,12 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
         }
     }
 
-    // 窗口一：左前「气象与氛围控制台」（默认突出，支持收起成极小胶囊、手势拖拽或弹出独立浮窗）
+    // 窗口一：左前「气象与氛围控制台」（外移后退、不遮挡 3D 岛屿，支持收起成胶囊或弹出独立浮窗）
     Augment(
         anchor = NormalizedPoint3D.LeftFront,
         alignment = AugmentContentAlignment.CenterLeft,
         offset = leftWinOffset,
-        rotation3D = Rotation3D(18f, RotationAxis3D.Y),
+        rotation3D = Rotation3D(16f, RotationAxis3D.Y),
         cornerRadius = 20.dp,
         enableMaterialBackground = false,
         focusable = true,
@@ -251,9 +251,9 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
         }
     }
 
-    // 窗口二：下方前缘「因果观测台」（首次克制收起为极简胶囊，z=1.0f 前平面确保完整可见）
+    // 窗口二：下方前缘「因果观测台」（下移避让加厚岛屿底座，同时保持底部完整不裁切）
     Augment(
-        anchor = NormalizedPoint3D(0.5f, 0.81f, 1.0f),
+        anchor = NormalizedPoint3D(0.5f, 0.825f, 1.0f),
         alignment = AugmentContentAlignment.BottomCenter,
         offset = causalWinOffset,
         rotation3D = Rotation3D(-4f, RotationAxis3D.X),
@@ -289,8 +289,8 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
                             spatialNavigator.openWindowContainer(CLOUD_TOWN_CAUSAL_WIN_ID, "causal", null)
                         },
                         modifier = Modifier
-                            .width(548.dp)
-                            .height(172.dp),
+                            .width(536.dp)
+                            .height(148.dp),
                     )
                 }
             } else {
@@ -307,12 +307,12 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
         }
     }
 
-    // 窗口三：右前「云端手账 / 愿望信箱」（首次克制收起，回望/明信片弹出时自动亮起展开）
+    // 窗口三：右前「云端手账 / 愿望信箱」（外移后退、不遮挡风车/日月）
     Augment(
         anchor = NormalizedPoint3D.RightFront,
         alignment = AugmentContentAlignment.CenterRight,
         offset = rightWinOffset,
-        rotation3D = Rotation3D(-18f, RotationAxis3D.Y),
+        rotation3D = Rotation3D(-16f, RotationAxis3D.Y),
         cornerRadius = 20.dp,
         enableMaterialBackground = false,
         focusable = true,

@@ -21,7 +21,7 @@ class CloudTownStateHolder(
         val saved = storage?.load() ?: return CloudTownUiState()
         val activeWish = TownWish.entries.getOrNull(saved.currentWishIndex)
         val note = when {
-            saved.isCelebration -> "小镇正处于庆典记忆中，可继续拨动天象或一键重置。"
+            saved.isCelebration -> "小镇正处于庆典记忆中，可继续切换天象或一键重置。"
             activeWish != null -> "欢迎回到云朵小镇（已保留 ${saved.postcards.size} 张明信片与进度）。"
             else -> "欢迎回到云朵小镇，住民们正安静等你照拂。"
         }
@@ -336,11 +336,11 @@ class CloudTownStateHolder(
                 TownInteractable.WINDMILL -> state.copy(
                     windmillBoostTick = state.windmillBoostTick + 1,
                     onboardingActive = false,
-                    feedbackMessage = "拨动了山坡风车（风叶加速欢转）",
+                    feedbackMessage = "点击了山坡风车（风叶加速欢转）",
                     residentNote = if (state.currentWeather == WeatherType.WIND) {
                         "风车呼啦飞转：山坡上的风声与风铃声清晰随风扩散！"
                     } else {
-                        "风车转了两圈：轻扫扇叶加速转动，刮风天会更欢快！"
+                        "风车转了两圈：点击扇叶加速转动，刮风天会更欢快！"
                     },
                 )
 
@@ -686,7 +686,7 @@ class CloudTownStateHolder(
         return when (weather) {
             WeatherType.SUNNY -> "晴朗${dayPhase.displayName} · 广场生机" to listOf("日光铺洒", "长椅与花坛", "居民广场漫步", "微风推风车")
             WeatherType.RAIN -> if (overFlowerbed) {
-                "拖云降雨因果 · 花圃绽放" to listOf("云覆花圃降雨", "花朵喝饱绽放", "居民抱头避屋檐", "面包屋亮灯")
+                "落雨因果链 · 花圃绽放" to listOf("云朵降雨", "花朵喝饱绽放", "居民抱头避屋檐", "面包屋亮灯")
             } else {
                 "落雨因果链 · 温暖避雨" to listOf("云朵降雨", "花圃绽放", "居民抱头避屋檐", "面包屋提前亮灯")
             }
