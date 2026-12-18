@@ -40,3 +40,7 @@ tools/_build_usdz/
 .pico/sessions/
 .pico-env.json
 *_backup*/
+screenshots/
+screenshots_mr_upgrade/
+vibelab_assets/
+submission_assets/

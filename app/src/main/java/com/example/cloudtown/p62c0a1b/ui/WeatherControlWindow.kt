@@ -31,15 +31,17 @@ import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.HorizontalDivider
 import com.pico.spatial.ui.design.PicoTheme
+import com.pico.spatial.ui.design.Slider
 import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 
 /**
- * 左侧悬浮窗：「气象与氛围控制台」
- * - 5 种天气控制（与主舞台点云双向同步）
- * - 总环境音开关 + 4 轨独立音量（雨声、风声、虫鸣、轻音）
- * - 专注/放松计时器入口（1分演示、15分、25分、45分）
+ * 窗口一：「气象与氛围控制台」
+ * - 5 种天气快捷切换（与 3D 拖云/拨太阳球双向实时同步）
+ * - 原生 PICO SpatialUI Slider 四轨独立滑块（雨声、风声、虫鸣、轻音）与总静音开关
+ * - 专注/放空倒计时（1分演示、15分、25分、45分）
+ * - 支持收起成极小胶囊或弹出为 PICO OS 6 独立可钉墙浮窗
  */
 @Composable
 fun WeatherControlWindow(
@@ -47,24 +49,27 @@ fun WeatherControlWindow(
     palette: CloudTownPalette,
     onSelectWeather: (WeatherType) -> Unit,
     onToggleAmbience: (Boolean) -> Unit,
-    onCycleTrackVolume: (AudioTrack) -> Unit,
+    onSetTrackVolume: (AudioTrack, Float, Boolean) -> Unit,
     onSelectFocusPreset: (FocusPreset) -> Unit,
     onToggleFocusTimer: () -> Unit,
+    onCollapse: (() -> Unit)? = null,
+    onDetach: (() -> Unit)? = null,
+    isDetached: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     CloudTownGlassPanel(
         palette = palette,
         modifier = modifier
-            .width(214.dp)
-            .height(418.dp),
+            .width(262.dp)
+            .height(512.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 标题栏
+            // 顶部：标题 + 时段天象 + 独立/收起按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -72,28 +77,49 @@ fun WeatherControlWindow(
             ) {
                 Text(
                     text = "气象与氛围",
-                    fontSize = 19.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     style = PicoTheme.typography.titleMedium,
                     color = palette.titleColor,
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.badgeBg)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = uiState.currentWeather.displayName,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        style = PicoTheme.typography.labelLarge,
-                        color = palette.badgeText,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.badgeBg)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "${uiState.dayPhase.displayName}·${uiState.currentWeather.displayName}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = PicoTheme.typography.labelMedium,
+                            color = palette.badgeText,
+                        )
+                    }
+                    if (onDetach != null && !isDetached) {
+                        MiniWindowActionChip(
+                            label = "独立",
+                            semantic = "气象窗独立浮窗",
+                            palette = palette,
+                            onClick = onDetach,
+                        )
+                    }
+                    if (onCollapse != null) {
+                        MiniWindowActionChip(
+                            label = if (isDetached) "关闭" else "收起",
+                            semantic = "收起气象控制台",
+                            palette = palette,
+                            onClick = onCollapse,
+                        )
+                    }
                 }
             }
 
-            // 五天气切换按钮
+            // 五天气快捷按钮（两列+首行全宽或紧凑单行图标卡，呼吸留白充足）
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -110,24 +136,24 @@ fun WeatherControlWindow(
                             .background(containerColor)
                             .border(
                                 width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) palette.accentColor else palette.borderColor.copy(alpha = 0.55f),
+                                color = if (isSelected) palette.accentColor else palette.borderColor.copy(alpha = 0.50f),
                                 shape = RoundedCornerShape(10.dp),
                             )
                             .spatialHoverEffect()
                             .clickable { onSelectWeather(weather) }
                             .semantics { contentDescription = "切换天气_${weather.displayName}" }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         WeatherGlyphIcon(
                             weather = weather,
                             tint = contentColor,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = weather.displayName,
-                            fontSize = 17.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.titleSmall,
                             color = contentColor,
@@ -136,10 +162,10 @@ fun WeatherControlWindow(
                         )
                         if (isSelected) {
                             Text(
-                                text = "当前",
-                                fontSize = 12.sp,
+                                text = if (weather == WeatherType.RAIN && uiState.isCloudOverFlowerbed) "局部落雨" else "同步中",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                style = PicoTheme.typography.labelMedium,
+                                style = PicoTheme.typography.labelSmall,
                                 color = contentColor,
                             )
                         }
@@ -147,12 +173,12 @@ fun WeatherControlWindow(
                 }
             }
 
-            HorizontalDivider(color = palette.borderColor.copy(alpha = 0.5f))
+            HorizontalDivider(color = palette.borderColor.copy(alpha = 0.45f))
 
-            // 四轨独立环境混音
+            // 四轨原生 Slider 空间混音控制 + 环境音总开关
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,8 +186,8 @@ fun WeatherControlWindow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (uiState.isAmbienceEnabled) "环境音" else "已静音",
-                        fontSize = 15.sp,
+                        text = if (uiState.isAmbienceEnabled) "3D 空间声场" else "声场已静音",
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.bodyMedium,
                         color = palette.titleColor,
@@ -173,55 +199,80 @@ fun WeatherControlWindow(
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    AudioTrack.entries.forEach { track ->
-                        val vol = uiState.audioVolumes.volumeOf(track)
-                        val active = uiState.isAmbienceEnabled && vol > 0.05f
-                        val pct = (vol * 100f).toInt()
-                        Column(
+                AudioTrack.entries.forEach { track ->
+                    val vol = uiState.audioVolumes.volumeOf(track)
+                    val pct = (vol * 100f).toInt()
+                    val highlightedTrack = uiState.isAmbienceEnabled && when (track) {
+                        AudioTrack.RAIN -> uiState.currentWeather == WeatherType.RAIN
+                        AudioTrack.WIND -> uiState.currentWeather == WeatherType.WIND
+                        AudioTrack.CRICKETS -> uiState.currentWeather == WeatherType.NIGHT
+                        AudioTrack.MUSIC -> uiState.currentWeather == WeatherType.SUNNY || uiState.currentWeather == WeatherType.SNOW
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (highlightedTrack) palette.cardSurface else palette.cardSurface.copy(alpha = 0.55f))
+                            .border(
+                                width = if (highlightedTrack) 1.5.dp else 0.dp,
+                                color = if (highlightedTrack) palette.accentColor.copy(alpha = 0.75f) else palette.borderColor.copy(alpha = 0f),
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = track.displayName,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = PicoTheme.typography.labelSmall,
+                            color = if (highlightedTrack) palette.accentColor else palette.titleColor,
+                            modifier = Modifier
+                                .width(34.dp)
+                                .clickable {
+                                    val next = if (vol < 0.1f) 0.7f else 0f
+                                    onSetTrackVolume(track, next, true)
+                                }
+                                .semantics { contentDescription = "音轨_${track.displayName}" },
+                        )
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) palette.cardSurface else palette.cardSurface.copy(alpha = 0.45f))
-                                .border(
-                                    width = 1.dp,
-                                    color = if (active) palette.accentColor.copy(alpha = 0.75f) else palette.borderColor.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(8.dp),
-                                )
-                                .spatialHoverEffect()
-                                .clickable { onCycleTrackVolume(track) }
-                                .semantics { contentDescription = "音轨_${track.displayName}" }
-                                .padding(vertical = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                                .background(palette.progressTrack)
+                                .padding(horizontal = 4.dp),
                         ) {
-                            Text(
-                                text = track.displayName,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = PicoTheme.typography.labelSmall,
-                                color = if (active) palette.titleColor else palette.mutedColor,
-                            )
-                            Text(
-                                text = if (pct == 0) "关" else "${pct}%",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = PicoTheme.typography.bodySmall,
-                                color = if (active) palette.accentColor else palette.mutedColor,
+                            Slider(
+                                value = vol,
+                                onValueChange = { onSetTrackVolume(track, it, false) },
+                                onValueChangeFinished = { onSetTrackVolume(track, vol, true) },
+                                enabled = uiState.isAmbienceEnabled,
+                                valueRange = 0f..1f,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(26.dp)
+                                    .semantics { contentDescription = "滑块_${track.displayName}" },
                             )
                         }
+                        Text(
+                            text = "${pct}%",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            style = PicoTheme.typography.labelSmall,
+                            color = if (uiState.isAmbienceEnabled) palette.bodyColor else palette.mutedColor,
+                            modifier = Modifier.width(34.dp),
+                        )
                     }
                 }
             }
 
-            HorizontalDivider(color = palette.borderColor.copy(alpha = 0.5f))
+            HorizontalDivider(color = palette.borderColor.copy(alpha = 0.45f))
 
-            // 专注放松计时（日落进度 + 结束放小光灯 + 寄明信片）
+            // 专注放松计时器
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -241,7 +292,7 @@ fun WeatherControlWindow(
                                 )
                                 .clickable { onSelectFocusPreset(preset) }
                                 .semantics { contentDescription = "专注_${preset.label}" }
-                                .padding(vertical = 3.dp),
+                                .padding(vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -270,7 +321,7 @@ fun WeatherControlWindow(
                     ),
                 ) {
                     Text(
-                        text = if (uiState.focusRunning) "专注 $timeStr · 暂停" else "开始专注 $timeStr",
+                        text = if (uiState.focusRunning) "专注中 $timeStr · 暂停" else "开始专注 $timeStr",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.labelLarge,
@@ -278,5 +329,31 @@ fun WeatherControlWindow(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun MiniWindowActionChip(
+    label: String,
+    semantic: String,
+    palette: CloudTownPalette,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(palette.cardSurface)
+            .border(1.dp, palette.borderColor.copy(alpha = 0.6f), RoundedCornerShape(7.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = semantic }
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            style = PicoTheme.typography.labelSmall,
+            color = palette.bodyColor,
+        )
     }
 }

@@ -254,10 +254,11 @@ def generate_backdrop_texture(path: str, width: int = 512, height: int = 256) ->
 # 2. 通用网格构建与 USDZ 打包工具
 # ---------------------------------------------------------------------------
 class MeshPart:
-    def __init__(self, name: str, material: str, double_sided: bool = False):
+    def __init__(self, name: str, material: str, double_sided: bool = False, origin=None):
         self.name = name
         self.material = material
         self.double_sided = double_sided
+        self.origin = origin
         self.pts = []
         self.nrms = []
         self.uvs = []
@@ -492,11 +493,18 @@ def write_usdz_from_parts(usdz_name: str, root_name: str, parts: list[MeshPart],
         cnt_s = ", ".join(str(c) for c in part.cnt)
         idx_s = ", ".join(str(i) for i in part.idx)
         ds_line = "        uniform bool doubleSided = 1\n" if part.double_sided else ""
+        origin = getattr(part, "origin", None)
+        xform_lines = ""
+        if origin is not None:
+            xform_lines = (
+                f"        double3 xformOp:translate = ({origin[0]:.5f}, {origin[1]:.5f}, {origin[2]:.5f})\n"
+                f'        uniform token[] xformOpOrder = ["xformOp:translate"]\n'
+            )
         mesh_blocks.append(f"""    def Mesh "{part.name}" (
         prepend apiSchemas = ["MaterialBindingAPI"]
     )
     {{
-{ds_line}        uniform token subdivisionScheme = "none"
+{ds_line}{xform_lines}        uniform token subdivisionScheme = "none"
         int[] faceVertexCounts = [{cnt_s}]
         int[] faceVertexIndices = [{idx_s}]
         point3f[] points = [{pts_s}]
@@ -641,17 +649,19 @@ def build_shared_textures():
 
 
 def build_backdrop_and_celestial(tex):
-    sky_tex = os.path.join(BUILD_DIR, "backdrop_sky.png")
-    generate_backdrop_texture(sky_tex)
-
-    dome = MeshPart("SkyDome", "SkyMat", double_sided=True)
-    add_sphere(dome, (0.0, 0.0, 0.0), 14.0, stacks=18, slices=28, inward=True)
+    # 远景漂浮软云（MR 透视高空点缀，绝不遮挡真实房间透视）
+    dc = MeshPart("DistantCloudMesh", "DistCloudMat")
+    for c, rx, ry, rz in [
+        ((0.0, 0.0, 0.0), 0.34, 0.14, 0.16),
+        ((-0.24, -0.04, 0.02), 0.22, 0.10, 0.14),
+        ((0.24, -0.04, 0.02), 0.22, 0.10, 0.14),
+    ]:
+        add_sphere(dc, c, rx, ry, rz, stacks=7, slices=10)
     write_usdz_from_parts(
-        "backdrop_dome.usdz",
-        "BackdropDome",
-        [dome],
-        {"SkyMat": {"texture": "backdrop_sky.png", "emissive": (0.28, 0.30, 0.34), "roughness": 1.0}},
-        [(sky_tex, "backdrop_sky.png")],
+        "distant_cloud.usdz",
+        "DistantCloud",
+        [dc],
+        {"DistCloudMat": {"diffuse": (0.96, 0.95, 0.98), "emissive": (0.28, 0.28, 0.32), "roughness": 0.92, "opacity": 0.72}},
     )
 
     # 温暖哑光金黄太阳球 + 柔光晕（高粗糙度防高光洗白成煎蛋）
@@ -910,12 +920,25 @@ def build_cottages_and_snow(tex):
         if idx == 0:
             # 面包屋招牌宽大暖窗 + 小雨棚（躲雨视觉焦点）
             awning_off = transform_pt((0.0, h * 0.72, l * 0.56), pos, yaw_deg=yaw)
-            add_box(roof_coral, awning_off, w * 0.92, 0.014, 0.048, yaw_deg=yaw, pitch_deg=18.0)
+            add_box(roof_coral, awning_off, w * 0.94, 0.014, 0.052, yaw_deg=yaw, pitch_deg=18.0)
+        # 门槛石阶与两侧小窗框/十字窗棂
+        step_off = transform_pt((0.0, 0.007, l * 0.54), pos, yaw_deg=yaw)
+        add_box(trim, step_off, w * 0.36, 0.014, 0.028, yaw_deg=yaw)
         for side_x in (-w * 0.27, w * 0.27):
-            wf = transform_pt((side_x, h * 0.62, l * 0.505), pos, yaw_deg=yaw)
-            add_box(trim, wf, 0.038, 0.038, 0.008, yaw_deg=yaw)
+            wf = transform_pt((side_x, h * 0.62, l * 0.506), pos, yaw_deg=yaw)
+            add_box(trim, wf, 0.042, 0.042, 0.009, yaw_deg=yaw)
+            # 十字窗棂
+            mh = transform_pt((side_x, h * 0.62, l * 0.516), pos, yaw_deg=yaw)
+            add_box(trim, mh, 0.032, 0.004, 0.006, yaw_deg=yaw)
+            mv = transform_pt((side_x, h * 0.62, l * 0.516), pos, yaw_deg=yaw)
+            add_box(trim, mv, 0.004, 0.032, 0.006, yaw_deg=yaw)
+            # 百叶窗扇边框
+            sh_l = transform_pt((side_x - 0.025, h * 0.62, l * 0.509), pos, yaw_deg=yaw)
+            sh_r = transform_pt((side_x + 0.025, h * 0.62, l * 0.509), pos, yaw_deg=yaw)
+            add_box(rmesh, sh_l, 0.009, 0.040, 0.007, yaw_deg=yaw)
+            add_box(rmesh, sh_r, 0.009, 0.040, 0.007, yaw_deg=yaw)
             wp = transform_pt((side_x, h * 0.62, l * 0.512), pos, yaw_deg=yaw)
-            add_box(day_win, wp, 0.028, 0.028, 0.006, yaw_deg=yaw)
+            add_box(day_win, wp, 0.030, 0.030, 0.006, yaw_deg=yaw)
 
     write_usdz_from_parts(
         "cottages.usdz",
@@ -980,22 +1003,117 @@ def build_cottages_and_snow(tex):
 
 
 def build_tree_windmill_lamps_flowers(tex):
-    # 雕塑感黏土大树（严格匹配居民约 2.5 倍高度：~0.202 vs 居民 ~0.078）
+    # 雕塑感 3 层色彩分层的黏土大树（严格匹配居民约 2.5 倍高度：~0.205 vs 居民 ~0.080）
     trunk = MeshPart("TreeTrunk", "WoodMat")
-    canopy = MeshPart("TreeCanopy", "CanopyMat")
-    add_cylinder(trunk, (0.0, 0.0, 0.0), 0.025, 0.016, 0.115, segs=12)
-    add_sphere(canopy, (0.0, 0.146, 0.0), 0.076, 0.056, 0.076, stacks=10, slices=14)
-    add_sphere(canopy, (-0.040, 0.122, 0.018), 0.050, 0.042, 0.050, stacks=9, slices=12)
-    add_sphere(canopy, (0.041, 0.125, -0.016), 0.050, 0.042, 0.050, stacks=9, slices=12)
+    canopy_bot = MeshPart("TreeCanopyLow", "CanopyLowMat")
+    canopy_mid = MeshPart("TreeCanopy", "CanopyMidMat")
+    canopy_top = MeshPart("TreeCanopyTop", "CanopyTopMat")
+    add_cylinder(trunk, (0.0, 0.0, 0.0), 0.026, 0.016, 0.115, segs=12)
+    add_sphere(canopy_bot, (-0.040, 0.118, 0.018), 0.052, 0.040, 0.052, stacks=9, slices=12)
+    add_sphere(canopy_bot, (0.042, 0.120, -0.016), 0.052, 0.040, 0.052, stacks=9, slices=12)
+    add_sphere(canopy_mid, (0.0, 0.145, 0.0), 0.074, 0.052, 0.074, stacks=10, slices=14)
+    add_sphere(canopy_top, (0.0, 0.178, 0.006), 0.046, 0.034, 0.046, stacks=8, slices=12)
     write_usdz_from_parts(
         "big_tree.usdz",
         "BigTree",
-        [trunk, canopy],
+        [trunk, canopy_bot, canopy_mid, canopy_top],
         {
             "WoodMat": {"texture": "clay_wood.png", "roughness": 0.90},
-            "CanopyMat": {"diffuse": (0.40, 0.66, 0.36), "emissive": (0.02, 0.04, 0.02), "roughness": 0.88},
+            "CanopyLowMat": {"diffuse": (0.31, 0.56, 0.30), "emissive": (0.02, 0.03, 0.02), "roughness": 0.90},
+            "CanopyMidMat": {"diffuse": (0.42, 0.68, 0.38), "emissive": (0.02, 0.04, 0.02), "roughness": 0.88},
+            "CanopyTopMat": {"diffuse": (0.56, 0.78, 0.44), "emissive": (0.03, 0.05, 0.02), "roughness": 0.85},
         },
         [(tex["wood"], "clay_wood.png")],
+    )
+
+    # 因果链专属干枯/绽放双态花圃（拖云到此上方触发雨落花开）
+    dry_box = MeshPart("DryBorder", "WoodMat")
+    dry_soil = MeshPart("DrySoil", "DrySoilMat")
+    dry_stems = MeshPart("DryBuds", "DryBudMat")
+    add_cylinder(dry_box, (0.0, 0.0, 0.0), 0.078, 0.082, 0.020, segs=16)
+    add_cylinder(dry_soil, (0.0, 0.004, 0.0), 0.068, 0.068, 0.018, segs=16)
+    for k in range(7):
+        ang = (k / 7.0) * math.tau
+        rad = 0.038 if k < 5 else 0.016
+        fx, fz = rad * math.cos(ang), rad * math.sin(ang)
+        add_box(dry_stems, (fx, 0.023, fz), 0.005, 0.011, 0.005, roll_deg=28.0)
+        add_sphere(dry_stems, (fx + 0.004, 0.028, fz), 0.008, 0.006, 0.008, stacks=5, slices=7)
+    write_usdz_from_parts(
+        "flowerbed_dry.usdz",
+        "FlowerbedDry",
+        [dry_box, dry_soil, dry_stems],
+        {
+            "WoodMat": {"texture": "clay_wood.png", "roughness": 0.88},
+            "DrySoilMat": {"diffuse": (0.64, 0.54, 0.42), "roughness": 0.95},
+            "DryBudMat": {"diffuse": (0.58, 0.54, 0.38), "roughness": 0.92},
+        },
+        [(tex["wood"], "clay_wood.png")],
+    )
+
+    bl_box = MeshPart("BloomBorder", "WoodMat")
+    bl_soil = MeshPart("BloomSoil", "WetSoilMat")
+    bl_leaf = MeshPart("BloomLeaf", "BloomLeafMat")
+    bl_pink = MeshPart("BloomPink", "PinkMat")
+    bl_gold = MeshPart("BloomGold", "GoldMat")
+    bl_blue = MeshPart("BloomBlue", "BlueMat")
+    add_cylinder(bl_box, (0.0, 0.0, 0.0), 0.078, 0.082, 0.020, segs=16)
+    add_cylinder(bl_soil, (0.0, 0.004, 0.0), 0.068, 0.068, 0.018, segs=16)
+    for k in range(10):
+        ang = (k / 10.0) * math.tau
+        rad = 0.042 if k < 7 else 0.018
+        fx, fz = rad * math.cos(ang), rad * math.sin(ang)
+        add_sphere(bl_leaf, (fx, 0.025, fz), 0.016, 0.009, 0.016, stacks=5, slices=8)
+        target = [bl_pink, bl_gold, bl_blue][k % 3]
+        add_sphere(target, (fx, 0.038, fz), 0.017, 0.015, 0.017, stacks=6, slices=10)
+    write_usdz_from_parts(
+        "flowerbed_bloom.usdz",
+        "FlowerbedBloom",
+        [bl_box, bl_soil, bl_leaf, bl_pink, bl_gold, bl_blue],
+        {
+            "WoodMat": {"texture": "clay_wood.png", "roughness": 0.88},
+            "WetSoilMat": {"diffuse": (0.34, 0.24, 0.17), "roughness": 0.78},
+            "BloomLeafMat": {"diffuse": (0.30, 0.72, 0.36), "emissive": (0.04, 0.08, 0.04), "roughness": 0.80},
+            "PinkMat": {"diffuse": (0.98, 0.56, 0.68), "emissive": (0.14, 0.05, 0.08), "roughness": 0.70},
+            "GoldMat": {"diffuse": (0.98, 0.84, 0.38), "emissive": (0.14, 0.10, 0.03), "roughness": 0.70},
+            "BlueMat": {"diffuse": (0.64, 0.78, 0.98), "emissive": (0.08, 0.10, 0.16), "roughness": 0.70},
+        },
+        [(tex["wood"], "clay_wood.png")],
+    )
+
+    # 广场双长椅（放晴后居民回到长椅活动）
+    bench = MeshPart("PlazaBench", "WoodMat")
+    add_box(bench, (0.0, 0.018, 0.0), 0.072, 0.008, 0.026)
+    add_box(bench, (0.0, 0.034, -0.011), 0.072, 0.018, 0.006, pitch_deg=-8.0)
+    add_box(bench, (-0.028, 0.009, 0.0), 0.008, 0.018, 0.022)
+    add_box(bench, (0.028, 0.009, 0.0), 0.008, 0.018, 0.022)
+    write_usdz_from_parts(
+        "plaza_benches.usdz",
+        "PlazaBench",
+        [bench],
+        {"WoodMat": {"texture": "clay_wood.png", "emissive": (0.03, 0.02, 0.01), "roughness": 0.86}},
+        [(tex["wood"], "clay_wood.png")],
+    )
+
+    # 面包屋温暖炊烟团
+    smoke = MeshPart("ChimneySmokeMesh", "SmokeMat")
+    add_sphere(smoke, (0.0, 0.0, 0.0), 0.016, 0.014, 0.016, stacks=7, slices=10)
+    add_sphere(smoke, (0.008, 0.020, -0.004), 0.020, 0.017, 0.020, stacks=7, slices=10)
+    add_sphere(smoke, (-0.006, 0.044, 0.004), 0.024, 0.020, 0.024, stacks=7, slices=10)
+    write_usdz_from_parts(
+        "chimney_smoke.usdz",
+        "ChimneySmoke",
+        [smoke],
+        {"SmokeMat": {"diffuse": (0.94, 0.94, 0.96), "emissive": (0.20, 0.22, 0.26), "roughness": 0.95, "opacity": 0.56}},
+    )
+
+    # 云朵投地接触影（随 3D 拖拽云朵实时偏移，增强高低景深）
+    cshad = MeshPart("CloudShadowMesh", "CShadowMat")
+    add_cylinder(cshad, (0.0, 0.0, 0.0), 0.14, 0.14, 0.002, segs=22)
+    write_usdz_from_parts(
+        "cloud_shadow.usdz",
+        "CloudShadow",
+        [cshad],
+        {"CShadowMat": {"diffuse": (0.08, 0.10, 0.09), "roughness": 0.96, "opacity": 0.25}},
     )
 
     tree_snow = MeshPart("TreeSnow", "SnowMat")
@@ -1144,61 +1262,60 @@ def build_tree_windmill_lamps_flowers(tex):
 
 
 def build_living_residents_and_props():
-    """生成 2 款放大约 1.95x 的黏土绘本小人（带脚底接触阴影盘，面向 +Z 前方）+ 双层发光萤火虫 + 许愿光灯。"""
-    # 居民 A：斗篷 + 尖顶小睡帽（放大 1.95x，五官和脚底接触阴影清晰）
-    cloak_a = MeshPart("ResidentCloak", "CloakMat")
-    head_a = MeshPart("ResidentHead", "SkinMat")
-    eyes_a = MeshPart("ResidentEyes", "EyeMat")
-    hat_a = MeshPart("ResidentHat", "HatMat")
-    shad_a = MeshPart("ResidentShadow", "ShadowMat")
-    add_cylinder(shad_a, (0.0, 0.002, 0.0), 0.038, 0.038, 0.002, segs=14)
-    add_cylinder(cloak_a, (0.0, 0.003, 0.0), 0.040, 0.024, 0.084, segs=14)
-    add_sphere(cloak_a, (-0.038, 0.060, 0.012), 0.013, 0.023, 0.013, stacks=6, slices=8)
-    add_sphere(cloak_a, (0.038, 0.060, 0.012), 0.013, 0.023, 0.013, stacks=6, slices=8)
-    add_sphere(head_a, (0.0, 0.106, 0.0), 0.034, 0.034, 0.034, stacks=10, slices=14)
-    add_sphere(eyes_a, (-0.0095, 0.107, 0.031), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
-    add_sphere(eyes_a, (0.0095, 0.107, 0.031), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
-    add_cylinder(hat_a, (0.0, 0.128, -0.004), 0.036, 0.006, 0.040, segs=12, pitch_deg=-10.0)
-    write_usdz_from_parts(
-        "villager_a.usdz",
-        "VillagerA",
-        [shad_a, cloak_a, head_a, eyes_a, hat_a],
-        {
-            "ShadowMat": {"diffuse": (0.08, 0.10, 0.08), "roughness": 0.95, "opacity": 0.34},
-            "CloakMat": {"diffuse": (0.84, 0.26, 0.26), "emissive": (0.05, 0.02, 0.02), "roughness": 0.88},
-            "SkinMat": {"diffuse": (0.95, 0.84, 0.74), "emissive": (0.04, 0.03, 0.02), "roughness": 0.84},
-            "EyeMat": {"diffuse": (0.18, 0.15, 0.14), "roughness": 0.84},
-            "HatMat": {"diffuse": (0.95, 0.86, 0.70), "emissive": (0.04, 0.03, 0.02), "roughness": 0.88},
-        },
-    )
+    """生成 4 款带不同帽子/发型与独立可动双臂的黏土绘本小人 + 双层发光萤火虫 + 许愿光灯。"""
+    def write_villager(usdz_name, root_name, cloak_col, hair_col, hat_kind, hat_col):
+        cloak = MeshPart("ResidentCloak", "CloakMat")
+        head = MeshPart("ResidentHead", "SkinMat")
+        eyes = MeshPart("ResidentEyes", "EyeMat")
+        hair = MeshPart("ResidentHair", "HairMat")
+        hat = MeshPart("ResidentHat", "HatMat")
+        shad = MeshPart("ResidentShadow", "ShadowMat")
+        # 独立左右手臂子网格（肩关节枢轴在 (±0.036, 0.072, 0.005)，便于大幅挥手与抱头躲雨）
+        arm_l = MeshPart("ResidentArmL", "CloakMat", origin=(-0.036, 0.072, 0.005))
+        arm_r = MeshPart("ResidentArmR", "CloakMat", origin=(0.036, 0.072, 0.005))
 
-    # 居民 B：斗篷 + 小巧贝雷帽与围巾
-    cloak_b = MeshPart("ResidentCloak", "CloakMat")
-    head_b = MeshPart("ResidentHead", "SkinMat")
-    eyes_b = MeshPart("ResidentEyes", "EyeMat")
-    scarf_b = MeshPart("ResidentScarf", "HatMat")
-    shad_b = MeshPart("ResidentShadow", "ShadowMat")
-    add_cylinder(shad_b, (0.0, 0.002, 0.0), 0.038, 0.038, 0.002, segs=14)
-    add_cylinder(cloak_b, (0.0, 0.003, 0.0), 0.039, 0.025, 0.081, segs=14)
-    add_sphere(cloak_b, (-0.036, 0.058, 0.012), 0.013, 0.022, 0.013, stacks=6, slices=8)
-    add_sphere(cloak_b, (0.036, 0.058, 0.012), 0.013, 0.022, 0.013, stacks=6, slices=8)
-    add_cylinder(scarf_b, (0.0, 0.075, 0.0), 0.031, 0.031, 0.014, segs=12)
-    add_sphere(head_b, (0.0, 0.104, 0.0), 0.033, 0.033, 0.033, stacks=10, slices=14)
-    add_sphere(eyes_b, (-0.0095, 0.106, 0.0305), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
-    add_sphere(eyes_b, (0.0095, 0.106, 0.0305), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
-    add_sphere(scarf_b, (0.0, 0.133, -0.004), 0.034, 0.014, 0.034, stacks=8, slices=12)
-    write_usdz_from_parts(
-        "villager_b.usdz",
-        "VillagerB",
-        [shad_b, cloak_b, head_b, eyes_b, scarf_b],
-        {
-            "ShadowMat": {"diffuse": (0.08, 0.10, 0.08), "roughness": 0.95, "opacity": 0.34},
-            "CloakMat": {"diffuse": (0.20, 0.52, 0.84), "emissive": (0.02, 0.04, 0.05), "roughness": 0.88},
-            "SkinMat": {"diffuse": (0.95, 0.84, 0.74), "emissive": (0.04, 0.03, 0.02), "roughness": 0.84},
-            "EyeMat": {"diffuse": (0.18, 0.15, 0.14), "roughness": 0.84},
-            "HatMat": {"diffuse": (0.96, 0.78, 0.42), "emissive": (0.04, 0.03, 0.02), "roughness": 0.88},
-        },
-    )
+        add_cylinder(shad, (0.0, 0.002, 0.0), 0.038, 0.038, 0.002, segs=14)
+        add_cylinder(cloak, (0.0, 0.003, 0.0), 0.040, 0.024, 0.084, segs=14)
+        add_sphere(arm_l, (0.0, -0.015, 0.003), 0.012, 0.022, 0.012, stacks=6, slices=8)
+        add_sphere(arm_r, (0.0, -0.015, 0.003), 0.012, 0.022, 0.012, stacks=6, slices=8)
+        add_sphere(head, (0.0, 0.106, 0.0), 0.034, 0.034, 0.034, stacks=10, slices=14)
+        add_sphere(eyes, (-0.0095, 0.107, 0.031), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
+        add_sphere(eyes, (0.0095, 0.107, 0.031), 0.0036, 0.0040, 0.0030, stacks=6, slices=8)
+
+        # 独特发型轮廓（后脑勺及刘海）
+        add_sphere(hair, (0.0, 0.114, -0.012), 0.035, 0.028, 0.032, stacks=8, slices=12)
+        if hat_kind == "knit":
+            add_cylinder(hat, (0.0, 0.128, -0.004), 0.036, 0.006, 0.042, segs=12, pitch_deg=-10.0)
+        elif hat_kind == "beret":
+            add_cylinder(hat, (0.0, 0.075, 0.0), 0.031, 0.031, 0.014, segs=12)
+            add_sphere(hat, (0.0, 0.133, -0.004), 0.036, 0.014, 0.036, stacks=8, slices=12)
+        elif hat_kind == "straw":
+            add_cylinder(hat, (0.0, 0.132, 0.0), 0.052, 0.052, 0.005, segs=16)
+            add_cylinder(hat, (0.0, 0.136, 0.0), 0.028, 0.024, 0.022, segs=14)
+        else:
+            # 双丸子头发型
+            add_sphere(hair, (-0.026, 0.136, -0.006), 0.015, 0.015, 0.015, stacks=6, slices=10)
+            add_sphere(hair, (0.026, 0.136, -0.006), 0.015, 0.015, 0.015, stacks=6, slices=10)
+            add_cylinder(hat, (0.0, 0.074, 0.0), 0.030, 0.030, 0.013, segs=12)
+
+        write_usdz_from_parts(
+            usdz_name,
+            root_name,
+            [shad, cloak, arm_l, arm_r, head, eyes, hair, hat],
+            {
+                "ShadowMat": {"diffuse": (0.08, 0.10, 0.08), "roughness": 0.95, "opacity": 0.34},
+                "CloakMat": {"diffuse": cloak_col, "emissive": (cloak_col[0] * 0.06, cloak_col[1] * 0.06, cloak_col[2] * 0.06), "roughness": 0.86},
+                "SkinMat": {"diffuse": (0.95, 0.84, 0.74), "emissive": (0.04, 0.03, 0.02), "roughness": 0.84},
+                "EyeMat": {"diffuse": (0.18, 0.15, 0.14), "roughness": 0.84},
+                "HairMat": {"diffuse": hair_col, "emissive": (hair_col[0] * 0.04, hair_col[1] * 0.04, hair_col[2] * 0.04), "roughness": 0.88},
+                "HatMat": {"diffuse": hat_col, "emissive": (0.04, 0.03, 0.02), "roughness": 0.86},
+            },
+        )
+
+    write_villager("villager_a.usdz", "VillagerA", (0.84, 0.26, 0.26), (0.36, 0.22, 0.16), "knit", (0.95, 0.86, 0.70))
+    write_villager("villager_b.usdz", "VillagerB", (0.20, 0.52, 0.84), (0.22, 0.18, 0.16), "beret", (0.96, 0.78, 0.42))
+    write_villager("villager_c.usdz", "VillagerC", (0.94, 0.70, 0.16), (0.64, 0.42, 0.20), "straw", (0.96, 0.88, 0.62))
+    write_villager("villager_d.usdz", "VillagerD", (0.24, 0.64, 0.34), (0.44, 0.24, 0.14), "buns", (0.96, 0.58, 0.62))
 
     # 夜晚萤火虫（金绿发光核心 + 柔光外晕球，不是单纯白点）
     ff_core = MeshPart("FireflyCore", "FireflyCoreMat")
@@ -1494,18 +1611,21 @@ def synthesize_audio():
             s[i] += (math.sin(math.tau * freq * dt) * 0.40 + math.sin(math.tau * freq * 2.0 * dt) * 0.12) * env
     save_wav(os.path.join(AUDIO_DIR, "wish_complete.wav"), s, sr)
 
-    # 3. 专注完成轻响提示（温润颂钵 + 泛音 1.4s）
-    n = int(sr * 1.40)
-    s = []
-    for i in range(n):
-        t = i / sr
-        env = math.exp(-t * 2.6) * min(1.0, t / 0.025)
-        bowl = (
-            math.sin(math.tau * 392.0 * t) * 0.48
-            + math.sin(math.tau * 587.33 * t) * 0.22
-            + math.sin(math.tau * 783.99 * t) * 0.14
-        )
-        s.append(bowl * env * 0.72)
+    # 3. 专注完成温柔钢琴单音提示（C5 -> G5 -> C6 清澈钢琴音色，1.6s）
+    n = int(sr * 1.60)
+    s = [0.0] * n
+    piano_notes = [(0.00, 523.25, 0.52), (0.36, 783.99, 0.46), (0.72, 1046.50, 0.50)]
+    for st, freq, amp in piano_notes:
+        si = int(st * sr)
+        for i in range(si, n):
+            dt = (i / sr) - st
+            env = math.exp(-dt * 3.4) * min(1.0, dt / 0.008)
+            tone = (
+                math.sin(math.tau * freq * dt) * 0.62
+                + math.sin(math.tau * freq * 2.0 * dt) * 0.24
+                + math.sin(math.tau * freq * 3.0 * dt) * 0.08
+            )
+            s[i] += tone * env * amp * 0.68
     save_wav(os.path.join(AUDIO_DIR, "focus_complete.wav"), s, sr)
 
     # 4-8. 五天气默认环境音
@@ -1596,10 +1716,11 @@ def main():
     build_decorations(tex)
     synthesize_audio()
 
-    # 清理不再使用的旧碎石路文件
-    old_stone = os.path.join(ASSETS_DIR, "stone_path.usdz")
-    if os.path.exists(old_stone):
-        os.remove(old_stone)
+    # 清理不再使用的旧文件（如已弃用的全封闭 backdrop_dome.usdz 与半透明天际帘）
+    for old_name in ("stone_path.usdz", "backdrop_dome.usdz", "horizon_glow_arc.usdz", "guide_ring.usdz"):
+        old_path = os.path.join(ASSETS_DIR, old_name)
+        if os.path.exists(old_path):
+            os.remove(old_path)
 
     usdz_files = sorted(f for f in os.listdir(ASSETS_DIR) if f.endswith(".usdz"))
     wav_files = sorted(f for f in os.listdir(AUDIO_DIR) if f.endswith(".wav"))

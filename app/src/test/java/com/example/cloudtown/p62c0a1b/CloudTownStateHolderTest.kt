@@ -2,13 +2,16 @@ package com.example.cloudtown.p62c0a1b
 
 import com.example.cloudtown.p62c0a1b.state.AudioTrack
 import com.example.cloudtown.p62c0a1b.state.CloudTownStateHolder
+import com.example.cloudtown.p62c0a1b.state.DayPhase
 import com.example.cloudtown.p62c0a1b.state.FocusPreset
+import com.example.cloudtown.p62c0a1b.state.InMemoryCloudTownStorage
 import com.example.cloudtown.p62c0a1b.state.TownDecoration
 import com.example.cloudtown.p62c0a1b.state.TownInteractable
 import com.example.cloudtown.p62c0a1b.state.TownWish
 import com.example.cloudtown.p62c0a1b.state.WeatherType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,11 +19,12 @@ import org.junit.Test
 class CloudTownStateHolderTest {
 
     @Test
-    fun initialStateMatchesSpecification() {
+    fun initialStateMatchesRestrainedLaunchSpec() {
         val holder = CloudTownStateHolder()
         val s = holder.uiState.value
 
         assertEquals(WeatherType.SUNNY, s.currentWeather)
+        assertEquals(DayPhase.NOON, s.dayPhase)
         assertEquals(0, s.completedWishCount)
         assertEquals(TownWish.WISH_1_TREE_THIRST, s.currentWish)
         assertTrue(s.unlockedStamps.isEmpty())
@@ -28,7 +32,9 @@ class CloudTownStateHolderTest {
         assertFalse(s.isCelebration)
         assertTrue(s.isAmbienceEnabled)
         assertTrue(s.showWeatherWindow)
-        assertTrue(s.showAtlasWindow)
+        assertFalse(s.showCausalWindow)
+        assertFalse(s.showAtlasWindow)
+        assertTrue(s.onboardingActive)
     }
 
     @Test
@@ -42,16 +48,20 @@ class CloudTownStateHolderTest {
         assertEquals(TownWish.WISH_1_TREE_THIRST, s.currentWish)
         assertTrue(s.feedbackMessage.contains("下雨"))
         assertFalse(s.isCelebration)
+        assertFalse(s.onboardingActive)
     }
 
     @Test
-    fun fullFiveWishLoopUnlocksAllStampsCelebratesAndRestarts() {
-        val holder = CloudTownStateHolder()
+    fun fullFiveWishLoopUnlocksAllStampsCelebratesAndRestartsWithPersistenceReset() {
+        val storage = InMemoryCloudTownStorage()
+        val holder = CloudTownStateHolder(storage)
 
         // 1. 大树口渴 -> 下雨
         holder.selectWeather(WeatherType.RAIN)
         assertEquals(1, holder.uiState.value.completedWishCount)
         assertTrue(TownDecoration.FLOWERBED in holder.uiState.value.unlockedDecorations)
+        assertTrue(holder.uiState.value.isFlowerbedBlooming)
+        assertTrue(holder.uiState.value.showAtlasWindow)
 
         // 2. 居民想晒被子 -> 晴天（雨后切晴触发彩虹）
         holder.selectWeather(WeatherType.SUNNY)
@@ -78,16 +88,107 @@ class CloudTownStateHolderTest {
         assertNull(celeb.currentWish)
         assertEquals(5, celeb.unlockedStamps.size)
         assertEquals(5, celeb.unlockedDecorations.size)
+        assertEquals(5, celeb.postcards.size)
         assertTrue(TownDecoration.STAR_LIGHTS in celeb.unlockedDecorations)
 
-        // 重新开始恢复初始状态
-        holder.restartTown()
-        val reset = holder.uiState.value
+        // 模拟冷重启恢复本地持久存档
+        val coldRestarted = CloudTownStateHolder(storage)
+        assertTrue(coldRestarted.uiState.value.isCelebration)
+        assertEquals(5, coldRestarted.uiState.value.postcards.size)
+        assertEquals(5, coldRestarted.uiState.value.completedWishCount)
+
+        // 一键重置清空内存与持久化存档
+        coldRestarted.restartTown()
+        val reset = coldRestarted.uiState.value
         assertEquals(WeatherType.SUNNY, reset.currentWeather)
         assertEquals(0, reset.completedWishCount)
         assertFalse(reset.isCelebration)
         assertTrue(reset.unlockedStamps.isEmpty())
         assertTrue(reset.unlockedDecorations.isEmpty())
+        assertTrue(reset.postcards.isEmpty())
+        assertNull(storage.load())
+    }
+
+    @Test
+    fun cloudDragSunScrubWindmillSwipeAndHmdProximitySync() {
+        val storage = InMemoryCloudTownStorage()
+        val holder = CloudTownStateHolder(storage)
+
+        // 1. 拖云至干枯花圃上方 -> 触发局部落雨与花圃绽放并完成心愿 1
+        holder.onCloudDragged(offsetX = -0.16f, offsetZ = 0.05f, overFlowerbed = true)
+        val rainState = holder.uiState.value
+        assertEquals(WeatherType.RAIN, rainState.currentWeather)
+        assertTrue(rainState.isCloudOverFlowerbed)
+        assertTrue(rainState.isFlowerbedBlooming)
+        assertEquals(1, rainState.completedWishCount)
+
+        // 2. 将乌云向右移开 -> 放晴并出现彩虹，完成心愿 2
+        holder.onCloudDragged(offsetX = 0.20f, offsetZ = 0f, overFlowerbed = false)
+        val sunnyState = holder.uiState.value
+        assertEquals(WeatherType.SUNNY, sunnyState.currentWeather)
+        assertTrue(sunnyState.showPostRainRainbow)
+        assertEquals(2, sunnyState.completedWishCount)
+
+        // 3. 拨动太阳球体验晨曦/黄昏/静夜四段色温
+        holder.onSunOrbScrubbed(0.12f)
+        assertEquals(DayPhase.DAWN, holder.uiState.value.dayPhase)
+        holder.onSunOrbScrubbed(0.70f)
+        assertEquals(DayPhase.DUSK, holder.uiState.value.dayPhase)
+        holder.onSunOrbScrubbed(0.88f)
+        assertEquals(DayPhase.NIGHT, holder.uiState.value.dayPhase)
+        assertEquals(WeatherType.NIGHT, holder.uiState.value.currentWeather)
+
+        // 4. 轻扫风车与头显凑近关注
+        holder.onWindmillSwiped(1.2f)
+        assertEquals(1, holder.uiState.value.windmillBoostTick)
+        holder.onHmdProximityChanged(distanceMeters = 0.55f, isLeanedIn = true)
+        assertTrue(holder.uiState.value.isUserLeanedIn)
+        assertEquals("近距张望", holder.uiState.value.residentMoodTag)
+    }
+
+    @Test
+    fun threeGentleInterventionsTriggerLookBackAndPersistedPostcard() {
+        val storage = InMemoryCloudTownStorage()
+        val holder = CloudTownStateHolder(storage)
+
+        // 在第1心愿需要 RAIN 时，先用 3 次非目标温和天象干预（WIND -> SNOW -> WIND）
+        holder.selectWeather(WeatherType.WIND)
+        holder.selectWeather(WeatherType.SNOW)
+        holder.selectWeather(WeatherType.WIND)
+
+        val s = holder.uiState.value
+        assertEquals(1, s.residentLookUpTick)
+        assertEquals(1, s.postcards.size)
+        assertTrue(s.showAtlasWindow)
+        assertNotNull(storage.load())
+        assertEquals(1, storage.load()?.postcards?.size)
+    }
+
+    @Test
+    fun focusTimerAndSlidersWorkAndPersist() {
+        val storage = InMemoryCloudTownStorage()
+        val holder = CloudTownStateHolder(storage)
+        holder.selectFocusPreset(FocusPreset.DEMO_1M)
+        assertEquals(60, holder.uiState.value.focusRemainingSeconds)
+
+        holder.toggleFocusTimer()
+        assertTrue(holder.uiState.value.focusRunning)
+
+        repeat(60) { holder.tickFocusSecond() }
+        val afterFocus = holder.uiState.value
+        assertFalse(afterFocus.focusRunning)
+        assertEquals(1, afterFocus.focusCompletedCount)
+        assertEquals(1, afterFocus.focusCompleteTick)
+        assertEquals(1, afterFocus.postcards.size)
+        assertTrue(afterFocus.showAtlasWindow)
+        assertTrue(afterFocus.currentPostcard?.title?.contains("专注寄语") == true)
+
+        // 原生 Slider 连续音量调节与持久化
+        holder.setTrackVolume(AudioTrack.RAIN, 0.42f, persistNow = true)
+        assertEquals(0.42f, holder.uiState.value.audioVolumes.rain, 0.001f)
+        val reloaded = CloudTownStateHolder(storage)
+        assertEquals(0.42f, reloaded.uiState.value.audioVolumes.rain, 0.001f)
+        assertEquals(1, reloaded.uiState.value.focusCompletedCount)
     }
 
     @Test
@@ -108,59 +209,13 @@ class CloudTownStateHolderTest {
 
         holder.setAmbienceEnabled(false)
         holder.setWeatherWindowVisible(false)
-        holder.setAtlasWindowVisible(false)
+        holder.setCausalWindowVisible(true)
+        holder.setAtlasWindowVisible(true)
 
         val updated = holder.uiState.value
         assertFalse(updated.isAmbienceEnabled)
         assertFalse(updated.showWeatherWindow)
-        assertFalse(updated.showAtlasWindow)
-    }
-
-    @Test
-    fun cloudTapAndCelestialSyncCausalChainAndPostcardHighlights() {
-        val holder = CloudTownStateHolder()
-        // 点云从晴天切到下雨，完成心愿 1 并触发落雨因果链与明信片 + 抬头挥手
-        holder.onTapCloud()
-        val rain = holder.uiState.value
-        assertEquals(WeatherType.RAIN, rain.currentWeather)
-        assertEquals(1, rain.completedWishCount)
-        assertEquals(listOf("云朵降雨", "花圃绽放", "居民躲避屋檐", "面包屋点灯"), rain.causalSteps)
-        assertEquals(1, rain.postcards.size)
-        assertEquals(1, rain.residentLookUpTick)
-
-        // 点天际日月直接切换夜晚/白天
-        holder.onTapObject(TownInteractable.CELESTIAL)
-        val night = holder.uiState.value
-        assertEquals(WeatherType.NIGHT, night.currentWeather)
-        assertTrue(night.causalSteps.contains("萤火虫浮现"))
-
-        holder.onTapObject(TownInteractable.CELESTIAL)
-        assertEquals(WeatherType.SUNNY, holder.uiState.value.currentWeather)
-    }
-
-    @Test
-    fun focusTimerAndFourTrackVolumesWorkCleanly() {
-        val holder = CloudTownStateHolder()
-        holder.selectFocusPreset(FocusPreset.DEMO_1M)
-        assertEquals(60, holder.uiState.value.focusRemainingSeconds)
-
-        holder.toggleFocusTimer()
-        assertTrue(holder.uiState.value.focusRunning)
-
-        repeat(60) { holder.tickFocusSecond() }
-        val afterFocus = holder.uiState.value
-        assertFalse(afterFocus.focusRunning)
-        assertEquals(1, afterFocus.focusCompletedCount)
-        assertEquals(1, afterFocus.focusCompleteTick)
-        assertEquals(1, afterFocus.postcards.size)
-        assertTrue(afterFocus.currentPostcard?.title?.contains("专注寄语") == true)
-
-        // 4 轨独立音量循环调节（默认 0.70 -> 1.00 -> 0.00 -> 0.35）
-        holder.cycleTrackVolume(AudioTrack.RAIN)
-        assertEquals(1.0f, holder.uiState.value.audioVolumes.rain, 0.01f)
-        holder.cycleTrackVolume(AudioTrack.RAIN)
-        assertEquals(0.0f, holder.uiState.value.audioVolumes.rain, 0.01f)
-        holder.cycleTrackVolume(AudioTrack.RAIN)
-        assertEquals(0.35f, holder.uiState.value.audioVolumes.rain, 0.01f)
+        assertTrue(updated.showCausalWindow)
+        assertTrue(updated.showAtlasWindow)
     }
 }

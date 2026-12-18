@@ -8,8 +8,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 613,
-        "endLine": 618,
+        "line": 862,
+        "endLine": 867,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.house",
@@ -34,7 +34,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.HOUSE)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.HOUSE)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]
@@ -48,8 +48,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 636,
-        "endLine": 641,
+        "line": 885,
+        "endLine": 890,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.tree",
@@ -74,7 +74,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.TREE)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.TREE)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]
@@ -88,8 +88,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 659,
-        "endLine": 664,
+        "line": 908,
+        "endLine": 913,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.windmill",
@@ -114,7 +114,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.WINDMILL)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.WINDMILL)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]
@@ -128,8 +128,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 700,
-        "endLine": 705,
+        "line": 949,
+        "endLine": 954,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.lamp",
@@ -154,7 +154,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.STREETLAMP)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.STREETLAMP)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]
@@ -168,8 +168,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 750,
-        "endLine": 755,
+        "line": 998,
+        "endLine": 1003,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.cloud",
@@ -194,7 +194,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.CLOUD)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.CLOUD)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]
@@ -208,8 +208,8 @@
       "kind": "entity",
       "source": {
         "file": "app/src/main/java/com/example/cloudtown/p62c0a1b/spatial/CloudTown3DViewport.kt",
-        "line": 773,
-        "endLine": 778,
+        "line": 1021,
+        "endLine": 1026,
         "symbol": "CloudTown3DViewport"
       },
       "semanticId": "cloudtown.celestial",
@@ -234,7 +234,7 @@
         "actionHandlers": [
           {
             "key": "click",
-            "body": "{\n                        onTapInteractable(TownInteractable.CELESTIAL)\n                        true\n                    }",
+            "body": "{\n                        latestOnTap(TownInteractable.CELESTIAL)\n                        true\n                    }",
             "symbols": [
               "CloudTown3DViewport"
             ]

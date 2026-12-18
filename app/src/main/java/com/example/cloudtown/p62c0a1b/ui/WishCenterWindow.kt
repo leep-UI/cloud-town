@@ -36,10 +36,9 @@ import com.pico.spatial.ui.design.Text
 import kotlinx.coroutines.delay
 
 /**
- * 中央悬浮窗：「因果观测台」
- * - 标题《云朵小镇》、心愿进度 0/5..5/5 与左右窗真实开关
- * - 简洁时间流因果卡片：逐格点亮当前天象引发的连锁反应
- * - 居民微观互动与反馈播报
+ * 窗口二：「因果观测台」
+ * - 实时时间流卡片逐格点亮当前天象/拖云/拨太阳引发的连锁反应
+ * - 显示当前居民情绪氛围标签、心愿进度与窗口联动开关
  */
 @Composable
 fun WishCenterWindow(
@@ -47,6 +46,9 @@ fun WishCenterWindow(
     palette: CloudTownPalette,
     onToggleWeatherWindow: (Boolean) -> Unit,
     onToggleAtlasWindow: (Boolean) -> Unit,
+    onCollapse: (() -> Unit)? = null,
+    onDetach: (() -> Unit)? = null,
+    isDetached: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val totalWishes = TownWish.entries.size
@@ -61,7 +63,7 @@ fun WishCenterWindow(
     ) {
         revealedSteps = 1
         for (step in 2..4) {
-            delay(260L)
+            delay(240L)
             revealedSteps = step
         }
     }
@@ -76,19 +78,19 @@ fun WishCenterWindow(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 顶部：标题 + 心愿进度 + 彩虹/专注徽章 + 左右窗开关
+            // 顶部：标题 + 进度 + 居民情绪氛围 + 左右窗开关 + 收起/独立按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "《云朵小镇》",
-                        fontSize = 19.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.titleLarge,
                         color = palette.titleColor,
@@ -97,54 +99,50 @@ fun WishCenterWindow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(palette.badgeBg)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
                     ) {
                         Text(
                             text = if (uiState.isCelebration) "庆典 · 5/5" else "${uiState.completedWishCount}/$totalWishes",
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelLarge,
                             color = palette.badgeText,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.cardActiveSurface)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = uiState.residentMoodTag,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = PicoTheme.typography.labelMedium,
+                            color = palette.accentContentColor,
                         )
                     }
                     if (uiState.showPostRainRainbow) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(palette.cardActiveSurface)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .background(palette.badgeBg)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
                         ) {
                             Text(
                                 text = "彩虹",
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                style = PicoTheme.typography.labelMedium,
-                                color = palette.accentContentColor,
-                            )
-                        }
-                    }
-                    if (uiState.focusRunning) {
-                        val mm = uiState.focusRemainingSeconds / 60
-                        val ss = uiState.focusRemainingSeconds % 60
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(palette.cardActiveSurface)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = String.format("%02d:%02d", mm, ss),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = PicoTheme.typography.labelMedium,
-                                color = palette.accentContentColor,
+                                style = PicoTheme.typography.labelSmall,
+                                color = palette.badgeText,
                             )
                         }
                     }
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     WindowToggleControl(
@@ -161,6 +159,22 @@ fun WishCenterWindow(
                         palette = palette,
                         onCheckedChange = onToggleAtlasWindow,
                     )
+                    if (onDetach != null && !isDetached) {
+                        MiniWindowActionChip(
+                            label = "独立",
+                            semantic = "因果窗独立浮窗",
+                            palette = palette,
+                            onClick = onDetach,
+                        )
+                    }
+                    if (onCollapse != null) {
+                        MiniWindowActionChip(
+                            label = if (isDetached) "关闭" else "收起",
+                            semantic = "收起因果观测台",
+                            palette = palette,
+                            onClick = onCollapse,
+                        )
+                    }
                 }
             }
 
@@ -168,14 +182,14 @@ fun WishCenterWindow(
                 progress = { (uiState.completedWishCount.toFloat() / totalWishes.toFloat()).coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp),
+                    .height(4.dp),
                 colors = LinearProgressDefaults.linearProgressColors(
                     indicatorColor = palette.accentColor,
                     backgroundColor = palette.progressTrack,
                 ),
             )
 
-            // 当前心愿精简条（无冗长小字）
+            // 当前心愿与 MR/3D 提示
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -183,8 +197,8 @@ fun WishCenterWindow(
             ) {
                 if (uiState.isCelebration || activeWish == null) {
                     Text(
-                        text = "小镇庆典 · 居民围圈共舞中",
-                        fontSize = 16.sp,
+                        text = "小镇庆典 · 居民围圈欢舞中",
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.titleSmall,
                         color = palette.accentColor,
@@ -194,7 +208,7 @@ fun WishCenterWindow(
                 } else {
                     Text(
                         text = "${activeWish.stepNumber}/$totalWishes ${activeWish.title}",
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.titleSmall,
                         color = palette.titleColor,
@@ -202,7 +216,7 @@ fun WishCenterWindow(
                     )
                     Text(
                         text = activeWish.hint,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         style = PicoTheme.typography.bodyMedium,
                         color = palette.accentColor,
@@ -212,14 +226,14 @@ fun WishCenterWindow(
                 }
             }
 
-            // 紧凑单行因果观测流
+            // 紧凑单行时间流因果卡片
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(palette.cardSurface)
                     .border(1.5.dp, palette.borderColor.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -235,7 +249,7 @@ fun WishCenterWindow(
                     ) {
                         Text(
                             text = stepLabel,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelMedium,
                             color = if (lit) palette.accentContentColor else palette.mutedColor,
@@ -246,7 +260,7 @@ fun WishCenterWindow(
                     if (idx < uiState.causalSteps.lastIndex) {
                         Text(
                             text = "→",
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (idx + 1 < revealedSteps) palette.accentColor else palette.mutedColor,
                         )
@@ -254,7 +268,7 @@ fun WishCenterWindow(
                 }
             }
 
-            // 简短状态播报
+            // 简洁状态与居民播报
             val bottomLine = if (
                 uiState.feedbackMessage.startsWith("轻触") ||
                 uiState.feedbackMessage.startsWith("拨动")
@@ -265,7 +279,7 @@ fun WishCenterWindow(
             }
             Text(
                 text = bottomLine,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 style = PicoTheme.typography.bodyMedium,
                 color = palette.bodyColor,
@@ -286,12 +300,12 @@ private fun WindowToggleControl(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             style = PicoTheme.typography.bodyMedium,
             color = palette.bodyColor,

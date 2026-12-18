@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.cloudtown.p62c0a1b.state.DayPhase
 import com.example.cloudtown.p62c0a1b.state.WeatherType
 import com.pico.spatial.ui.foundation.material.backgroundMaterial
 import com.pico.spatial.ui.platform.Material
@@ -43,26 +44,27 @@ data class CloudTownPalette(
 @Composable
 fun rememberCloudTownPalette(
     weather: WeatherType,
-    isCelebration: Boolean,
+    dayPhase: DayPhase = DayPhase.NOON,
+    isCelebration: Boolean = false,
 ): CloudTownPalette {
-    return remember(weather, isCelebration) {
-        when (weather) {
-            WeatherType.SUNNY -> CloudTownPalette(
-                panelWash = Color(0xE6FFFDF6),
-                cardSurface = Color(0xD8FFF5E0),
-                cardActiveSurface = Color(0xFFE5951E),
-                borderColor = if (isCelebration) Color(0xFFF59E0B) else Color(0xFFDAB97E),
-                accentColor = Color(0xFFC26404),
-                accentContentColor = Color(0xFFFFFFFF),
-                titleColor = Color(0xFF211A10),
-                bodyColor = Color(0xFF3A3022),
-                mutedColor = Color(0xFF5D503E),
-                badgeBg = Color(0xFFFEEDB8),
-                badgeText = Color(0xFF7C3509),
-                progressTrack = Color(0x38D97706),
+    return remember(weather, dayPhase, isCelebration) {
+        when {
+            weather == WeatherType.NIGHT || dayPhase == DayPhase.NIGHT -> CloudTownPalette(
+                panelWash = Color(0xE2162038),
+                cardSurface = Color(0xD6223154),
+                cardActiveSurface = Color(0xFFFBBF24),
+                borderColor = Color(0xFF708CD4),
+                accentColor = Color(0xFFFCD34D),
+                accentContentColor = Color(0xFF1E1A0E),
+                titleColor = Color(0xFFFFFFFF),
+                bodyColor = Color(0xFFE2E8F0),
+                mutedColor = Color(0xFFB4C3D8),
+                badgeBg = Color(0xFF314266),
+                badgeText = Color(0xFFFDE68A),
+                progressTrack = Color(0x48FBBF24),
             )
 
-            WeatherType.RAIN -> CloudTownPalette(
+            weather == WeatherType.RAIN -> CloudTownPalette(
                 panelWash = Color(0xE6EFF6FE),
                 cardSurface = Color(0xD8E0EEFC),
                 cardActiveSurface = Color(0xFF2B6EE8),
@@ -77,7 +79,7 @@ fun rememberCloudTownPalette(
                 progressTrack = Color(0x382563EB),
             )
 
-            WeatherType.SNOW -> CloudTownPalette(
+            weather == WeatherType.SNOW -> CloudTownPalette(
                 panelWash = Color(0xE8F6FAFF),
                 cardSurface = Color(0xDAE6F1FC),
                 cardActiveSurface = Color(0xFF0284C7),
@@ -92,7 +94,7 @@ fun rememberCloudTownPalette(
                 progressTrack = Color(0x380284C7),
             )
 
-            WeatherType.WIND -> CloudTownPalette(
+            weather == WeatherType.WIND -> CloudTownPalette(
                 panelWash = Color(0xE6EFFBF6),
                 cardSurface = Color(0xD8DCF6EB),
                 cardActiveSurface = Color(0xFF0D9D6E),
@@ -107,55 +109,79 @@ fun rememberCloudTownPalette(
                 progressTrack = Color(0x38059669),
             )
 
-            WeatherType.NIGHT -> CloudTownPalette(
-                panelWash = Color(0xE2162038),
-                cardSurface = Color(0xD6223154),
-                cardActiveSurface = Color(0xFFFBBF24),
-                borderColor = Color(0xFF708CD4),
-                accentColor = Color(0xFFFCD34D),
-                accentContentColor = Color(0xFF1E1A0E),
-                titleColor = Color(0xFFFFFFFF),
-                bodyColor = Color(0xFFE2E8F0),
-                mutedColor = Color(0xFFB4C3D8),
-                badgeBg = Color(0xFF314266),
-                badgeText = Color(0xFFFDE68A),
-                progressTrack = Color(0x48FBBF24),
+            dayPhase == DayPhase.DAWN -> CloudTownPalette(
+                panelWash = Color(0xE6FDF3F9), // 晨曦粉紫柔光
+                cardSurface = Color(0xD8FBEAF4),
+                cardActiveSurface = Color(0xFFC85A9E),
+                borderColor = if (isCelebration) Color(0xFFF59E0B) else Color(0xFFE4A9CF),
+                accentColor = Color(0xFF9D2E76),
+                accentContentColor = Color(0xFFFFFFFF),
+                titleColor = Color(0xFF2D1426),
+                bodyColor = Color(0xFF4B2840),
+                mutedColor = Color(0xFF724D66),
+                badgeBg = Color(0xFFFCE2F2),
+                badgeText = Color(0xFF831843),
+                progressTrack = Color(0x38BE185D),
+            )
+
+            dayPhase == DayPhase.DUSK -> CloudTownPalette(
+                panelWash = Color(0xE6FFF6EA), // 黄昏琥珀
+                cardSurface = Color(0xD8FEEBD2),
+                cardActiveSurface = Color(0xFFE07A18),
+                borderColor = Color(0xFFF5B257),
+                accentColor = Color(0xFFB45309),
+                accentContentColor = Color(0xFFFFFFFF),
+                titleColor = Color(0xFF29180B),
+                bodyColor = Color(0xFF492F1A),
+                mutedColor = Color(0xFF735035),
+                badgeBg = Color(0xFFFDE3B4),
+                badgeText = Color(0xFF78350F),
+                progressTrack = Color(0x38D97706),
+            )
+
+            else -> CloudTownPalette(
+                panelWash = Color(0xE6FFFDF6), // 正午暖白
+                cardSurface = Color(0xD8FFF5E0),
+                cardActiveSurface = Color(0xFFE5951E),
+                borderColor = if (isCelebration) Color(0xFFF59E0B) else Color(0xFFDAB97E),
+                accentColor = Color(0xFFC26404),
+                accentContentColor = Color(0xFFFFFFFF),
+                titleColor = Color(0xFF211A10),
+                bodyColor = Color(0xFF3A3022),
+                mutedColor = Color(0xFF5D503E),
+                badgeBg = Color(0xFFFEEDB8),
+                badgeText = Color(0xFF7C3509),
+                progressTrack = Color(0x38D97706),
             )
         }
     }
 }
 
 /**
- * 悬浮玻璃窗口外壳：
- * 外层容器已关闭系统默认玻璃，因此在此处安全启用 Material.Regular 玻璃层与天气柔和色调洗色。
+ * 悬浮玻璃窗口外壳：开启原生 Material.Regular 玻璃层与四段色温柔和色调，支持高光暖框提示。
  */
 @Composable
 fun CloudTownGlassPanel(
     palette: CloudTownPalette,
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 18.dp,
+    cornerRadius: Dp = 20.dp,
+    highlighted: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val strokeColor = if (highlighted) palette.accentColor else palette.borderColor
+    val strokeWidth = if (highlighted) 2.5.dp else 1.5.dp
     Box(
         modifier = modifier
             .clip(shape)
             .backgroundMaterial(enable = true, style = Material.Regular)
-            .border(width = 1.5.dp, color = palette.borderColor, shape = shape),
+            .background(palette.panelWash)
+            .border(width = strokeWidth, color = strokeColor, shape = shape),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(palette.panelWash),
-        ) {
-            content()
-        }
+        content()
     }
 }
 
-/**
- * 纯 Canvas 绘制的天气微缩图标，确保无任何字体缺字问题。
- */
 @Composable
 fun WeatherGlyphIcon(
     weather: WeatherType,

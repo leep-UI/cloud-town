@@ -12,6 +12,30 @@ enum class WeatherType(
     NIGHT("夜晚", "audio/amb_night.wav", "星月点亮 · 暖灯守候"),
 }
 
+/**
+ * 四段色温昼夜时段：晨曦粉紫 → 正午暖白 → 黄昏琥珀 → 静夜深蓝。
+ */
+enum class DayPhase(
+    val displayName: String,
+) {
+    DAWN("晨曦"),
+    NOON("正午"),
+    DUSK("黄昏"),
+    NIGHT("静夜");
+
+    companion object {
+        fun fromTimeOfDay(timeOfDay: Float): DayPhase {
+            val t = timeOfDay.coerceIn(0f, 1f)
+            return when {
+                t < 0.24f -> DAWN
+                t < 0.58f -> NOON
+                t < 0.80f -> DUSK
+                else -> NIGHT
+            }
+        }
+    }
+}
+
 enum class TownDecoration(
     val displayName: String,
     val unlockNote: String,
@@ -35,8 +59,8 @@ enum class TownWish(
     WISH_1_TREE_THIRST(
         stepNumber = 1,
         title = "大树口渴了",
-        description = "大树叶子有点蔫，想喝一场温柔的细雨。",
-        hint = "切到「下雨」或轻拍云朵降雨",
+        description = "大树和干枯花圃正盼着一场温柔细雨。",
+        hint = "拖云到花圃上方或选「下雨」",
         requiredWeather = WeatherType.RAIN,
         stampName = "雨露印章",
         decoration = TownDecoration.FLOWERBED,
@@ -44,8 +68,8 @@ enum class TownWish(
     WISH_2_DRY_QUILT(
         stepNumber = 2,
         title = "居民想晒被子",
-        description = "雨停之后空气清新，居民们正盼着温暖阳光。",
-        hint = "切到「晴天」看雨雾散开与彩虹",
+        description = "雨停之后水洼散开，居民盼着温暖阳光。",
+        hint = "移开乌云或选「晴天」看彩虹",
         requiredWeather = WeatherType.SUNNY,
         stampName = "暖阳印章",
         decoration = TownDecoration.RAINBOW_BRIDGE,
@@ -54,7 +78,7 @@ enum class TownWish(
         stepNumber = 3,
         title = "风车想转动",
         description = "山坡上的小风车好想呼啦啦地转起来！",
-        hint = "选择「刮风」呼唤清风推动风车",
+        hint = "轻扫风车或选择「刮风」",
         requiredWeather = WeatherType.WIND,
         stampName = "清风印章",
         decoration = TownDecoration.WINDCHIME,
@@ -62,8 +86,8 @@ enum class TownWish(
     WISH_4_KIDS_SNOW(
         stepNumber = 4,
         title = "孩子想看雪",
-        description = "小镇的孩子们趴在窗边，好想看看飘雪的白屋顶。",
-        hint = "选择「下雪」，为小镇铺上白雪绒毯",
+        description = "小镇的孩子们趴在窗边，好想看看白屋顶。",
+        hint = "选择「下雪」铺上白雪绒毯",
         requiredWeather = WeatherType.SNOW,
         stampName = "初雪印章",
         decoration = TownDecoration.SNOWMAN,
@@ -71,8 +95,8 @@ enum class TownWish(
     WISH_5_NIGHT_LIGHTS(
         stepNumber = 5,
         title = "夜里需要灯光",
-        description = "夜晚快到了，点亮路灯和小屋窗户守护好梦吧。",
-        hint = "切到「夜晚」或点天际太阳切昼夜",
+        description = "拨动太阳落山，点亮路灯和暖窗守候好梦。",
+        hint = "拨低太阳或切到「夜晚」",
         requiredWeather = WeatherType.NIGHT,
         stampName = "星夜印章",
         decoration = TownDecoration.STAR_LIGHTS,
@@ -141,26 +165,43 @@ data class CloudPostcard(
 data class CloudTownUiState(
     val currentWeather: WeatherType = WeatherType.SUNNY,
     val previousWeather: WeatherType? = null,
+    val timeOfDay: Float = 0.38f,
     val showPostRainRainbow: Boolean = false,
+    val isFlowerbedBlooming: Boolean = false,
+    val cloudOffsetX: Float = 0f,
+    val cloudOffsetZ: Float = 0f,
+    val isCloudOverFlowerbed: Boolean = false,
     val currentWishIndex: Int = 0,
     val unlockedStamps: Set<TownWish> = emptySet(),
     val unlockedDecorations: Set<TownDecoration> = emptySet(),
     val isCelebration: Boolean = false,
     val isAmbienceEnabled: Boolean = true,
+    // 默认开屏克制：首次进入突出主舞台与气象控制侧窗，另外两窗收起为极简入口，回望/按需再展开
     val showWeatherWindow: Boolean = true,
-    val showAtlasWindow: Boolean = true,
-    val feedbackMessage: String = "轻触云朵、日月或建筑，观察小镇的生命因果变化。",
-    val residentNote: String = "广场居民正迎着暖阳散步聊天，微风轻轻吹过风车。",
-    val causalHeadline: String = "晴朗暖阳 · 广场生机",
-    val causalSteps: List<String> = listOf("暖阳铺洒", "花丛舒展", "居民广场漫步", "微风推风车"),
+    val showCausalWindow: Boolean = false,
+    val showAtlasWindow: Boolean = false,
+    val onboardingActive: Boolean = true,
+    val gentleInterventionCount: Int = 0,
+    val isUserLeanedIn: Boolean = false,
+    val hmdDistanceMeters: Float = 1.0f,
+    val mrTableDetected: Boolean = false,
+    val mrPlaneStatus: String = "MR 透视模式待就绪",
+    val spatialAudioEngineStatus: String = "3D声场待启动",
+    val feedbackMessage: String = "拖动云朵至花圃降雨 · 拨动太阳球切换昼夜 · 凑近感受微缩声场。",
+    val residentNote: String = "广场居民在暖阳与原木长椅旁散步聊天，静候你的温柔照拂。",
+    val residentMoodTag: String = "惬意漫步",
+    val causalHeadline: String = "晴朗正午 · 广场生机",
+    val causalSteps: List<String> = listOf("暖阳铺洒", "长椅休憩", "居民广场漫步", "微风推风车"),
     val postcards: List<CloudPostcard> = emptyList(),
     val selectedPostcardIndex: Int = 0,
     val postcardPopupTick: Int = 0,
+    val atlasHighlightTick: Int = 0,
     val residentLookUpTick: Int = 0,
     val focusPreset: FocusPreset = FocusPreset.DEMO_1M,
     val focusRunning: Boolean = false,
     val focusRemainingSeconds: Int = FocusPreset.DEMO_1M.durationSeconds,
     val focusCompletedCount: Int = 0,
+    val focusLogs: List<String> = emptyList(),
     val focusCompleteTick: Int = 0,
     val audioVolumes: AudioTrackVolumes = AudioTrackVolumes(),
     val cloudBounceTick: Int = 0,
@@ -170,6 +211,9 @@ data class CloudTownUiState(
     val lampTwinkleTick: Int = 0,
     val wishCompleteTick: Int = 0,
 ) {
+    val dayPhase: DayPhase
+        get() = DayPhase.fromTimeOfDay(timeOfDay)
+
     val currentWish: TownWish?
         get() = TownWish.entries.getOrNull(currentWishIndex)
 

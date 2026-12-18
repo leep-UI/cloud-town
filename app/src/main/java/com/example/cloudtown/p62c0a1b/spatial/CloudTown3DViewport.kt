@@ -1,5 +1,6 @@
 package com.example.cloudtown.p62c0a1b.spatial
 
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -10,10 +11,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.example.cloudtown.p62c0a1b.state.CloudTownUiState
 import com.example.cloudtown.p62c0a1b.state.TownDecoration
 import com.example.cloudtown.p62c0a1b.state.TownInteractable
@@ -35,29 +38,49 @@ import com.pico.spatial.ui.foundation.content.setAccessibilityActions
 import com.pico.spatial.ui.foundation.geometry.Rotation3D
 import com.pico.spatial.ui.foundation.geometry.RotationAxis3D
 import com.pico.spatial.ui.foundation.gesture.TargetEntity
+import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
+private const val TAG_GESTURE = "CloudTownGesture"
+
 /**
- * 《云朵小镇 · Cloud Town》桌前上帝视角微缩 3D 主舞台：
- * - 厚底座黏土绘本微缩景观盘 + 可点击表情云朵 + 可点击日月球
- * - 10 个大轮廓生命居民（晴天散步、雨天避雨、雪天戏雪、入夜灯旁休憩、庆典围圈跳舞、高光抬头朝向用户挥手）
- * - 三条可见因果链（落雨花开避雨面包屋亮灯 / 雨歇雾散水洼消风车转彩虹 / 入夜深蓝逐一点灯萤火虫）
- * - 6 类 3D 实体可点击交互 + Spatial Accessibility 契约绑定
+ * 《云朵小镇 · Cloud Town》原生 MR 3D 体积主舞台：
+ * - 占正前方 70%–80% 视觉宽度，配合 StageStyle.Mixed 悬浮在真实房间/桌面上
+ * - 3D 直觉手势：捏合拖拽云朵局部降雨（同步地面云影）、拨动日月球调节 4 段色温与昼夜、指尖轻扫风车加速
+ * - 原生 HMDTrackingProvider：实时计算头显 6DoF 位姿用于「身体凑近张望」与「破壁精准抬头回望」
+ * - 10 个 4 款帽饰/发型各异的黏土居民：+80% 步态弹跳、>=35% 身高跳跃、18°–28° 倾角、双臂抱头躲雨/大幅挥手
  */
 @Composable
 fun CloudTown3DViewport(
     uiState: CloudTownUiState,
+    spatialAudio: CloudTownSpatialAudioController,
+    hmdTracker: CloudTownHmdTracker,
     onTapInteractable: (TownInteractable) -> Unit,
+    onCloudDragged: (Float, Float, Boolean) -> Unit,
+    onSunOrbScrubbed: (Float) -> Unit,
+    onWindmillSwiped: (Float) -> Unit,
+    onHmdProximityChanged: (Float, Boolean) -> Unit,
+    onSpatialAudioStatusChanged: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val refs = remember { CloudTownSceneRefs() }
     var sceneReady by remember { mutableStateOf(false) }
+
+    val latestState by rememberUpdatedState(uiState)
+    val latestOnTap by rememberUpdatedState(onTapInteractable)
+    val latestOnCloudDrag by rememberUpdatedState(onCloudDragged)
+    val latestOnSunScrub by rememberUpdatedState(onSunOrbScrubbed)
+    val latestOnWindmillSwipe by rememberUpdatedState(onWindmillSwiped)
+    val latestOnHmdProx by rememberUpdatedState(onHmdProximityChanged)
 
     var cloudBounceEnergy by remember { mutableFloatStateOf(0f) }
     var treeBounceEnergy by remember { mutableFloatStateOf(0f) }
@@ -67,6 +90,38 @@ fun CloudTown3DViewport(
     var happyFaceFrames by remember { mutableIntStateOf(0) }
     var lookUpFrames by remember { mutableIntStateOf(0) }
     var focusLanternFrames by remember { mutableIntStateOf(0) }
+
+    // 实时手势拖动局部累加状态（由 SharedState 重置同步）
+    var dragTargetKind by remember { mutableStateOf<TownInteractable?>(null) }
+    var liveCloudOffsetX by remember { mutableFloatStateOf(uiState.cloudOffsetX) }
+    var liveCloudOffsetZ by remember { mutableFloatStateOf(uiState.cloudOffsetZ) }
+    var liveSunTime by remember { mutableFloatStateOf(uiState.timeOfDay) }
+    var windmillDragEnergy by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(uiState.cloudOffsetX, uiState.cloudOffsetZ) {
+        if (dragTargetKind != TownInteractable.CLOUD) {
+            liveCloudOffsetX = uiState.cloudOffsetX
+            liveCloudOffsetZ = uiState.cloudOffsetZ
+        }
+    }
+    LaunchedEffect(uiState.timeOfDay) {
+        if (dragTargetKind != TownInteractable.CELESTIAL) {
+            liveSunTime = uiState.timeOfDay
+        }
+    }
+
+    LaunchedEffect(sceneReady) {
+        if (sceneReady) {
+            hmdTracker.start()
+            val status = spatialAudio.bindEntities(
+                cloudRoot = refs.cloudRoot,
+                windmillRoot = refs.windmillRoot,
+                cottagesRoot = refs.cottagesRoot,
+                islandRoot = refs.islandRoot,
+            )
+            onSpatialAudioStatusChanged(status)
+        }
+    }
 
     LaunchedEffect(uiState.cloudBounceTick) {
         if (uiState.cloudBounceTick > 0) {
@@ -83,47 +138,55 @@ fun CloudTown3DViewport(
         if (uiState.houseBounceTick > 0) houseBounceEnergy = 1f
     }
     LaunchedEffect(uiState.windmillBoostTick) {
-        if (uiState.windmillBoostTick > 0) windmillBoostEnergy = 1f
+        if (uiState.windmillBoostTick > 0) windmillBoostEnergy = 1.15f
     }
     LaunchedEffect(uiState.lampTwinkleTick) {
         if (uiState.lampTwinkleTick > 0) lampTwinkleEnergy = 1f
     }
     LaunchedEffect(uiState.wishCompleteTick) {
         if (uiState.wishCompleteTick > 0) {
-            happyFaceFrames = 26
+            happyFaceFrames = 28
         }
     }
     LaunchedEffect(uiState.residentLookUpTick) {
         if (uiState.residentLookUpTick > 0) {
-            lookUpFrames = 150
+            lookUpFrames = 160
         }
     }
     LaunchedEffect(uiState.focusCompleteTick) {
         if (uiState.focusCompleteTick > 0) {
             focusLanternFrames = 210
-            happyFaceFrames = 26
+            happyFaceFrames = 30
         }
     }
 
     LaunchedEffect(
         sceneReady,
         uiState.currentWeather,
+        uiState.dayPhase,
+        uiState.timeOfDay,
         uiState.showPostRainRainbow,
+        uiState.isFlowerbedBlooming,
         uiState.unlockedDecorations,
         uiState.isCelebration,
         uiState.focusRunning,
         uiState.focusRemainingSeconds,
+        uiState.onboardingActive,
         focusLanternFrames > 0,
     ) {
         if (sceneReady) {
             applyWeatherToScene(
                 refs = refs,
                 weather = uiState.currentWeather,
+                dayPhase = uiState.dayPhase,
+                timeOfDay = uiState.timeOfDay,
                 showPostRainRainbow = uiState.showPostRainRainbow,
+                isFlowerbedBlooming = uiState.isFlowerbedBlooming,
                 unlockedDecorations = uiState.unlockedDecorations,
                 focusProgress = uiState.focusProgress,
                 isFocusRunning = uiState.focusRunning,
                 isFocusLanternsActive = focusLanternFrames > 0,
+                onboardingActive = uiState.onboardingActive,
             )
         }
     }
@@ -146,7 +209,7 @@ fun CloudTown3DViewport(
 
             delay(240L)
             refs.bakeryWindowLit?.enabled = true
-            refs.bakeryLightEntity?.components?.get<PointLightComponent>()?.intensity = 1050f
+            refs.bakeryLightEntity?.components?.get<PointLightComponent>()?.intensity = 1080f
 
             delay(240L)
             refs.lampGlows.getOrNull(1)?.enabled = true
@@ -155,354 +218,528 @@ fun CloudTown3DViewport(
 
             delay(260L)
             refs.cottageWindowsLit?.enabled = true
-            refs.townPointLightEntity?.components?.get<PointLightComponent>()?.intensity = 1350f
+            refs.townPointLightEntity?.components?.get<PointLightComponent>()?.intensity = 1380f
         }
     }
 
-    // 主动画与居民生命循环 (30fps)
-    LaunchedEffect(
-        sceneReady,
-        uiState.currentWeather,
-        uiState.isCelebration,
-        uiState.unlockedDecorations,
-        uiState.showPostRainRainbow,
-    ) {
-        if (sceneReady) {
-            var t = 0f
-            var bladeAngle = 0f
-            while (isActive) {
-                val dt = 0.033f
-                t += dt
-                val w = uiState.currentWeather
+    // 主动画与真实 HMD 追踪、剧烈居民动作循环 (30fps)
+    LaunchedEffect(sceneReady) {
+        if (!sceneReady) return@LaunchedEffect
+        var t = 0f
+        var bladeAngle = 0f
+        var hmdPollTicker = 0
 
-                // 1. 云朵漂浮与挤压回弹
-                val driftAmpX = if (w == WeatherType.WIND) 0.048f else 0.018f
-                val driftFreq = if (w == WeatherType.WIND) 1.55f else 0.55f
-                val cloudX = CLOUD_BASE_POS.x + sin(t * driftFreq) * driftAmpX
-                val cloudY = CLOUD_BASE_POS.y + cos(t * 1.1f) * 0.005f
+        while (isActive) {
+            val dt = 0.033f
+            t += dt
+            val state = latestState
+            val w = state.currentWeather
 
-                val breath = 1f + 0.030f * sin(t * 1.8f)
-                val bounceWave = if (cloudBounceEnergy > 0.01f) {
-                    sin((1f - cloudBounceEnergy) * Math.PI.toFloat() * 2.5f) * cloudBounceEnergy
-                } else {
-                    0f
+            // 采样真实头显位姿，检测用户凑近 & 计算居民破壁仰望目标坐标
+            val hmdSample = hmdTracker.sampleRelativeToIsland(refs.islandRoot)
+            hmdPollTicker += 1
+            if (hmdPollTicker % 4 == 0 && hmdSample.hasValidPose) {
+                val leanedIn = hmdTracker.isConsideredLeanedIn(hmdSample)
+                latestOnHmdProx(hmdSample.worldDistanceToIsland, leanedIn)
+            }
+
+            // 1. 云朵漂浮 + 拖拽位置 + 云影投射地面 + 首次引导光环脉冲
+            val driftAmpX = if (w == WeatherType.WIND) 0.044f else 0.015f
+            val driftFreq = if (w == WeatherType.WIND) 1.55f else 0.55f
+            val targetCloudX = CLOUD_BASE_POS.x + state.cloudOffsetX + sin(t * driftFreq) * driftAmpX
+            val targetCloudY = CLOUD_BASE_POS.y + cos(t * 1.1f) * 0.006f
+            val targetCloudZ = CLOUD_BASE_POS.z + state.cloudOffsetZ
+
+            // 首次进入引导柔光呼吸（高亮云朵与天际太阳）
+            val onboardBreath = if (state.onboardingActive) 1f + 0.055f * sin(t * 3.4f) else 1f
+            val breath = (1f + 0.032f * sin(t * 1.8f)) * onboardBreath
+            refs.celestialRoot?.components?.get<TransformComponent>()?.setScaleVector(
+                Vector3(onboardBreath, onboardBreath, onboardBreath)
+            )
+            val bounceWave = if (cloudBounceEnergy > 0.01f) {
+                sin((1f - cloudBounceEnergy) * Math.PI.toFloat() * 2.5f) * cloudBounceEnergy
+            } else {
+                0f
+            }
+            if (cloudBounceEnergy > 0.01f) {
+                cloudBounceEnergy = (cloudBounceEnergy - 0.045f).coerceAtLeast(0f)
+            }
+            val squashX = 1f + 0.16f * bounceWave
+            val squashY = 1f - 0.14f * bounceWave
+            refs.cloudRoot?.components?.get<TransformComponent>()?.apply {
+                setPosition(Vector3(targetCloudX, targetCloudY, targetCloudZ))
+                setScaleVector(Vector3(CLOUD_SCALE * breath * squashX, CLOUD_SCALE * breath * squashY, CLOUD_SCALE * breath))
+            }
+
+            // 云影贴合岛面随云位置投影移动
+            val shadowX = (targetCloudX / ISLAND_SCALE).coerceIn(-0.40f, 0.40f)
+            val shadowZ = ((targetCloudZ - ISLAND_BASE_POS.z) / ISLAND_SCALE).coerceIn(-0.34f, 0.34f)
+            refs.cloudShadowEntity?.components?.get<TransformComponent>()?.setPosition(
+                Vector3(shadowX, meadowHeightLocal(shadowX, shadowZ) + 0.013f, shadowZ)
+            )
+
+            val showHappy = happyFaceFrames > 0 ||
+                w == WeatherType.WIND ||
+                (state.isCelebration && (w == WeatherType.SUNNY || w == WeatherType.SNOW))
+            if (happyFaceFrames > 0) happyFaceFrames -= 1
+            refs.faceHappy?.enabled = showHappy
+            refs.faceRain?.enabled = !showHappy && w == WeatherType.RAIN
+            refs.faceSleepy?.enabled = !showHappy && w == WeatherType.NIGHT
+            refs.faceSmile?.enabled = !showHappy && (w == WeatherType.SUNNY || w == WeatherType.SNOW)
+
+            // 2. 小岛呼吸浮沉与风车/大树/小屋/炊烟动画
+            val islandY = ISLAND_BASE_POS.y + sin(t * 0.9f) * 0.0028f
+            refs.islandRoot?.components?.get<TransformComponent>()?.setPosition(
+                Vector3(ISLAND_BASE_POS.x, islandY, ISLAND_BASE_POS.z)
+            )
+
+            val baseBladeSpeed = when (w) {
+                WeatherType.WIND -> 310f
+                WeatherType.SUNNY -> if (state.showPostRainRainbow) 108f else 52f
+                else -> 28f
+            }
+            val boostSpeed = windmillBoostEnergy * 380f
+            if (windmillBoostEnergy > 0f) windmillBoostEnergy = (windmillBoostEnergy - 0.022f).coerceAtLeast(0f)
+            bladeAngle = (bladeAngle - (baseBladeSpeed + boostSpeed) * dt) % 360f
+            refs.windmillBladesEntity?.components?.get<TransformComponent>()?.setQuaternion(
+                Rotation3D(bladeAngle, RotationAxis3D.Z).toQuaternion()
+            )
+
+            if (treeBounceEnergy > 0.01f) {
+                val b = 1f + 0.14f * sin((1f - treeBounceEnergy) * Math.PI.toFloat() * 2f) * treeBounceEnergy
+                refs.treeRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(b, b, b))
+                treeBounceEnergy = (treeBounceEnergy - 0.045f).coerceAtLeast(0f)
+            } else {
+                val windSway = if (w == WeatherType.WIND) sin(t * 4.5f) * 5.2f else sin(t * 1.2f) * 0.9f
+                refs.treeRoot?.components?.get<TransformComponent>()?.apply {
+                    setScaleVector(Vector3(1f, 1f, 1f))
+                    setQuaternion(Rotation3D(windSway, RotationAxis3D.Z).toQuaternion())
                 }
-                if (cloudBounceEnergy > 0.01f) {
-                    cloudBounceEnergy = (cloudBounceEnergy - 0.045f).coerceAtLeast(0f)
-                }
-                val squashX = 1f + 0.16f * bounceWave
-                val squashY = 1f - 0.14f * bounceWave
-                refs.cloudRoot?.components?.get<TransformComponent>()?.apply {
-                    setPosition(Vector3(cloudX, cloudY, CLOUD_BASE_POS.z))
-                    setScaleVector(Vector3(CLOUD_SCALE * breath * squashX, CLOUD_SCALE * breath * squashY, CLOUD_SCALE * breath))
-                }
+            }
 
-                val showHappy = happyFaceFrames > 0 ||
-                    w == WeatherType.WIND ||
-                    (uiState.isCelebration && (w == WeatherType.SUNNY || w == WeatherType.SNOW))
-                if (happyFaceFrames > 0) happyFaceFrames -= 1
-                refs.faceHappy?.enabled = showHappy
-                refs.faceRain?.enabled = !showHappy && w == WeatherType.RAIN
-                refs.faceSleepy?.enabled = !showHappy && w == WeatherType.NIGHT
-                refs.faceSmile?.enabled = !showHappy && (w == WeatherType.SUNNY || w == WeatherType.SNOW)
+            if (houseBounceEnergy > 0.01f) {
+                val b = 1f + 0.10f * sin((1f - houseBounceEnergy) * Math.PI.toFloat() * 2f) * houseBounceEnergy
+                refs.cottagesRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(b, b, b))
+                houseBounceEnergy = (houseBounceEnergy - 0.045f).coerceAtLeast(0f)
+            } else {
+                refs.cottagesRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(1f, 1f, 1f))
+            }
 
-                // 2. 小岛呼吸浮沉与风车/大树/小屋互动
-                val islandY = ISLAND_BASE_POS.y + sin(t * 0.9f) * 0.0025f
-                refs.islandRoot?.components?.get<TransformComponent>()?.setPosition(Vector3(ISLAND_BASE_POS.x, islandY, ISLAND_BASE_POS.z))
-
-                val baseBladeSpeed = when (w) {
-                    WeatherType.WIND -> 285f
-                    WeatherType.SUNNY -> if (uiState.showPostRainRainbow) 96f else 48f
-                    else -> 26f
+            // 面包屋温暖炊烟缓动飘升
+            refs.chimneySmokeEntity?.let { sm ->
+                if (sm.enabled) {
+                    val sCycle = (t * 0.34f) % 1f
+                    val sy = 0.245f + sCycle * 0.075f
+                    val sx = -0.155f + sin(t * 1.3f + sCycle * 3f) * 0.012f
+                    val ss = 0.72f + sCycle * 0.52f
+                    sm.components.get<TransformComponent>()?.apply {
+                        setPosition(Vector3(sx, sy, 0.018f))
+                        setScaleVector(Vector3(ss, ss, ss))
+                    }
                 }
-                val boostSpeed = windmillBoostEnergy * 340f
-                if (windmillBoostEnergy > 0f) windmillBoostEnergy = (windmillBoostEnergy - 0.025f).coerceAtLeast(0f)
-                bladeAngle = (bladeAngle - (baseBladeSpeed + boostSpeed) * dt) % 360f
-                refs.windmillBladesEntity?.components?.get<TransformComponent>()?.setQuaternion(
-                    Rotation3D(bladeAngle, RotationAxis3D.Z).toQuaternion()
+            }
+
+            if (lampTwinkleEnergy > 0.01f) {
+                val twinkleOn = ((lampTwinkleEnergy * 16f).toInt() % 2 == 0) || w == WeatherType.NIGHT || w == WeatherType.SNOW
+                refs.lampGlows.forEach { it.enabled = twinkleOn }
+                lampTwinkleEnergy = (lampTwinkleEnergy - 0.025f).coerceAtLeast(0f)
+                if (lampTwinkleEnergy <= 0.01f) {
+                    val steady = w == WeatherType.NIGHT || w == WeatherType.SNOW || focusLanternFrames > 0
+                    refs.lampGlows.forEach { it.enabled = steady }
+                }
+            }
+
+            if (w == WeatherType.RAIN) {
+                val rCycle = (t * 0.9f) % 1f
+                val rScale = 0.72f + rCycle * 0.45f
+                refs.pondRipplesEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(rScale, 1f, rScale))
+            }
+
+            if (state.unlockedDecorations.contains(TownDecoration.WINDCHIME)) {
+                val sway = if (w == WeatherType.WIND) sin(t * 6.0f) * 11f else sin(t * 2.0f) * 3.5f
+                refs.decorationMap[TownDecoration.WINDCHIME]?.components?.get<TransformComponent>()?.setQuaternion(
+                    Rotation3D(sway, RotationAxis3D.Z).toQuaternion()
                 )
+            }
 
-                if (treeBounceEnergy > 0.01f) {
-                    val b = 1f + 0.14f * sin((1f - treeBounceEnergy) * Math.PI.toFloat() * 2f) * treeBounceEnergy
-                    refs.treeRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(b, b, b))
-                    treeBounceEnergy = (treeBounceEnergy - 0.045f).coerceAtLeast(0f)
-                } else {
-                    val windSway = if (w == WeatherType.WIND) sin(t * 4.5f) * 4.5f else sin(t * 1.2f) * 0.8f
-                    refs.treeRoot?.components?.get<TransformComponent>()?.apply {
-                        setScaleVector(Vector3(1f, 1f, 1f))
-                        setQuaternion(Rotation3D(windSway, RotationAxis3D.Z).toQuaternion())
-                    }
-                }
-
-                if (houseBounceEnergy > 0.01f) {
-                    val b = 1f + 0.10f * sin((1f - houseBounceEnergy) * Math.PI.toFloat() * 2f) * houseBounceEnergy
-                    refs.cottagesRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(b, b, b))
-                    houseBounceEnergy = (houseBounceEnergy - 0.045f).coerceAtLeast(0f)
-                } else {
-                    refs.cottagesRoot?.components?.get<TransformComponent>()?.setScaleVector(Vector3(1f, 1f, 1f))
-                }
-
-                if (lampTwinkleEnergy > 0.01f) {
-                    val twinkleOn = ((lampTwinkleEnergy * 16f).toInt() % 2 == 0) || w == WeatherType.NIGHT || w == WeatherType.SNOW
-                    refs.lampGlows.forEach { it.enabled = twinkleOn }
-                    lampTwinkleEnergy = (lampTwinkleEnergy - 0.025f).coerceAtLeast(0f)
-                    if (lampTwinkleEnergy <= 0.01f) {
-                        val steady = w == WeatherType.NIGHT || w == WeatherType.SNOW || focusLanternFrames > 0
-                        refs.lampGlows.forEach { it.enabled = steady }
-                    }
-                }
-
-                if (w == WeatherType.RAIN) {
-                    val rCycle = (t * 0.9f) % 1f
-                    val rScale = 0.72f + rCycle * 0.45f
-                    refs.pondRipplesEntity?.components?.get<TransformComponent>()?.setScaleVector(Vector3(rScale, 1f, rScale))
-                }
-
-                if (uiState.unlockedDecorations.contains(TownDecoration.WINDCHIME)) {
-                    val sway = if (w == WeatherType.WIND) sin(t * 6.0f) * 10f else sin(t * 2.0f) * 3f
-                    refs.decorationMap[TownDecoration.WINDCHIME]?.components?.get<TransformComponent>()?.setQuaternion(
-                        Rotation3D(sway, RotationAxis3D.Z).toQuaternion()
+            // 3. 天气粒子（雨丝随云位置局部降落）
+            if (w == WeatherType.RAIN) {
+                refs.rainParticles.forEach { p ->
+                    val cycle = (t * p.speed + p.seed) % 1f
+                    val py = targetCloudY - 0.055f - cycle * 0.235f
+                    p.entity.components.get<TransformComponent>()?.setPosition(
+                        Vector3(p.baseX + targetCloudX * 0.92f, py, p.baseZ + targetCloudZ * 0.75f)
                     )
                 }
+            }
+            if (w == WeatherType.SNOW) {
+                refs.snowParticles.forEach { p ->
+                    val cycle = (t * p.speed + p.seed) % 1f
+                    val py = 0.28f - cycle * 0.27f
+                    val swayX = sin(t * 2.2f + p.seed * 6f) * 0.020f
+                    p.entity.components.get<TransformComponent>()?.apply {
+                        setPosition(Vector3(p.baseX + swayX, py, p.baseZ))
+                        setQuaternion(Rotation3D((t * 70f + p.seed * 180f) % 360f, RotationAxis3D.Z).toQuaternion())
+                    }
+                }
+            }
+            if (w == WeatherType.WIND) {
+                refs.windParticles.forEach { p ->
+                    val cycle = (t * p.speed + p.seed) % 1f
+                    val px = -0.38f + cycle * 0.76f
+                    val py = p.baseX + sin(t * 4.5f + p.seed * 8f) * 0.024f
+                    p.entity.components.get<TransformComponent>()?.apply {
+                        setPosition(Vector3(px, py, p.baseZ))
+                        setQuaternion(Rotation3D((t * 210f + p.seed * 120f) % 360f, RotationAxis3D.Z).toQuaternion())
+                    }
+                }
+            }
 
-                // 3. 天气粒子
-                if (w == WeatherType.RAIN) {
-                    refs.rainParticles.forEach { p ->
-                        val cycle = (t * p.speed + p.seed) % 1f
-                        val py = 0.200f - cycle * 0.195f
-                        p.entity.components.get<TransformComponent>()?.setPosition(Vector3(p.baseX + cloudX * 0.5f, py, p.baseZ))
+            // 4. 夜晚萤火虫
+            if (w == WeatherType.NIGHT) {
+                refs.fireflies.forEach { ff ->
+                    val fx = ff.baseX + sin(t * 1.1f + ff.phase) * 0.020f
+                    val fy = ff.baseY + cos(t * 1.6f + ff.phase) * 0.013f
+                    val fz = ff.baseZ + sin(t * 0.9f + ff.phase * 1.3f) * 0.016f
+                    val pulse = 0.72f + 0.36f * sin(t * 3.0f + ff.phase)
+                    ff.entity.components.get<TransformComponent>()?.apply {
+                        setPosition(Vector3(fx, fy, fz))
+                        setScaleVector(Vector3(pulse, pulse, pulse))
                     }
                 }
-                if (w == WeatherType.SNOW) {
-                    refs.snowParticles.forEach { p ->
-                        val cycle = (t * p.speed + p.seed) % 1f
-                        val py = 0.255f - cycle * 0.250f
-                        val swayX = sin(t * 2.2f + p.seed * 6f) * 0.018f
-                        p.entity.components.get<TransformComponent>()?.apply {
-                            setPosition(Vector3(p.baseX + swayX, py, p.baseZ))
-                            setQuaternion(Rotation3D((t * 70f + p.seed * 180f) % 360f, RotationAxis3D.Z).toQuaternion())
-                        }
-                    }
-                }
-                if (w == WeatherType.WIND) {
-                    refs.windParticles.forEach { p ->
-                        val cycle = (t * p.speed + p.seed) % 1f
-                        val px = -0.35f + cycle * 0.70f
-                        val py = p.baseX + sin(t * 4.5f + p.seed * 8f) * 0.022f
-                        p.entity.components.get<TransformComponent>()?.apply {
-                            setPosition(Vector3(px, py, p.baseZ))
-                            setQuaternion(Rotation3D((t * 210f + p.seed * 120f) % 360f, RotationAxis3D.Z).toQuaternion())
-                        }
-                    }
-                }
+            }
 
-                // 4. 夜晚萤火虫微光
-                if (w == WeatherType.NIGHT) {
-                    refs.fireflies.forEach { ff ->
-                        val fx = ff.baseX + sin(t * 1.1f + ff.phase) * 0.018f
-                        val fy = ff.baseY + cos(t * 1.6f + ff.phase) * 0.012f
-                        val fz = ff.baseZ + sin(t * 0.9f + ff.phase * 1.3f) * 0.015f
-                        val pulse = 0.68f + 0.36f * sin(t * 3.0f + ff.phase)
-                        ff.entity.components.get<TransformComponent>()?.apply {
-                            setPosition(Vector3(fx, fy, fz))
-                            setScaleVector(Vector3(pulse, pulse, pulse))
-                        }
-                    }
+            // 5. 专注完成/高光小光灯升空
+            if (focusLanternFrames > 0) {
+                focusLanternFrames -= 1
+                val pFrac = 1f - (focusLanternFrames / 210f)
+                refs.wishLanterns.forEach { lan ->
+                    lan.entity.enabled = focusLanternFrames > 0
+                    val lx = lan.baseX + sin(t * 1.4f + lan.phase) * 0.028f
+                    val ly = 0.05f + pFrac * 0.30f + 0.016f * sin(t * 2.1f + lan.phase)
+                    val lz = lan.baseZ + cos(t * 1.1f + lan.phase) * 0.020f
+                    lan.entity.components.get<TransformComponent>()?.setPosition(Vector3(lx, ly, lz))
                 }
+            } else {
+                refs.wishLanterns.forEach { if (it.entity.enabled) it.entity.enabled = false }
+            }
 
-                // 5. 专注完成/高光飘浮小光灯
-                if (focusLanternFrames > 0) {
-                    focusLanternFrames -= 1
-                    val pFrac = 1f - (focusLanternFrames / 210f)
-                    refs.wishLanterns.forEach { lan ->
-                        lan.entity.enabled = focusLanternFrames > 0
-                        val lx = lan.baseX + sin(t * 1.4f + lan.phase) * 0.025f
-                        val ly = 0.05f + pFrac * 0.28f + 0.015f * sin(t * 2.1f + lan.phase)
-                        val lz = lan.baseZ + cos(t * 1.1f + lan.phase) * 0.018f
-                        lan.entity.components.get<TransformComponent>()?.setPosition(Vector3(lx, ly, lz))
-                    }
+            // 6. 10 个黏土小人强烈可读肢体动画（+80%步态弹跳、>=35%身高大跳跃、18-28度前倾后仰、双臂抱头/大幅挥手、精准朝向真实HMD坐标）
+            val isLookingUp = lookUpFrames > 0
+            if (lookUpFrames > 0) lookUpFrames -= 1
+
+            val residentTotal = refs.residents.size.coerceAtLeast(1)
+            val hmdLoc = hmdSample.localToIsland
+
+            refs.residents.forEachIndexed { idx, r ->
+                val lookingHero = isLookingUp && (r.isPlazaCore || state.isCelebration)
+                val leanedAttention = !lookingHero && state.isUserLeanedIn && idx < 4
+
+                var targetX: Float
+                var targetZ: Float
+                var desiredYaw: Float
+                var desiredPitch = 0f
+                var desiredRoll = 0f
+                var hopY = 0f
+                var moveRate = 0.08f
+                var armLPitch = 0f
+                var armLRoll = 0f
+                var armRPitch = 0f
+                var armRRoll = 0f
+
+                if (lookingHero || leanedAttention) {
+                    targetX = if (lookingHero) r.lookUpX else r.curX
+                    targetZ = if (lookingHero) r.lookUpZ else r.curZ
+                    val dx = hmdLoc.x - r.curX
+                    val dz = (hmdLoc.z - r.curZ).coerceAtLeast(0.25f)
+                    desiredYaw = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
+                    desiredPitch = if (lookingHero) -25f else -20f // 强烈抬头望向真实 HMD
+                    desiredRoll = sin(t * 9.0f + r.phase) * 10f
+                    val jumpWave = abs(sin(t * 5.6f + r.phase))
+                    hopY = if (lookingHero) jumpWave * 0.032f else jumpWave * 0.015f // 高跳 >= 35% 身高
+                    moveRate = 0.12f
+                    // 大幅举臂向用户挥手
+                    armRPitch = -142f
+                    armRRoll = 26f + sin(t * 14f + r.phase) * 44f
+                    armLPitch = if (lookingHero) -132f else -25f
+                    armLRoll = if (lookingHero) -24f - cos(t * 14f + r.phase) * 38f else -10f
+                } else if (state.isCelebration) {
+                    val ringAngle = (idx.toFloat() / residentTotal.toFloat()) * (Math.PI.toFloat() * 2f) + t * 0.65f
+                    val cx = 0f
+                    val cz = 0.275f
+                    targetX = cx + cos(ringAngle) * 0.19f
+                    targetZ = cz + sin(ringAngle) * 0.115f
+                    desiredYaw = Math.toDegrees(atan2((cx - targetX).toDouble(), (cz - targetZ).toDouble())).toFloat()
+                    desiredPitch = -18f
+                    desiredRoll = sin(t * 8.0f + r.phase) * 12f
+                    hopY = abs(sin(t * 6.2f + r.phase)) * 0.034f // >= 40% 身高欢舞大跳
+                    moveRate = 0.12f
+                    armLPitch = -135f
+                    armRPitch = -135f
+                    armLRoll = -22f - sin(t * 10f + r.phase) * 28f
+                    armRRoll = 22f + sin(t * 10f + r.phase) * 28f
                 } else {
-                    refs.wishLanterns.forEach { if (it.entity.enabled) it.entity.enabled = false }
-                }
+                    when (w) {
+                        WeatherType.RAIN -> {
+                            targetX = r.shelterX
+                            targetZ = r.shelterZ
+                            val dx = targetX - r.curX
+                            val dz = targetZ - r.curZ
+                            desiredYaw = if (dx * dx + dz * dz > 0.00015f) {
+                                Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
+                            } else {
+                                18f
+                            }
+                            desiredPitch = 24f // 明显 24° 前倾快步抱头躲雨
+                            val dashing = dx * dx + dz * dz > 0.0002f
+                            hopY = if (dashing) abs(sin(t * 12f + r.phase)) * 0.014f else 0f
+                            desiredRoll = if (dashing) sin(t * 12f + r.phase) * 10f else 0f
+                            moveRate = 0.165f
+                            // 双臂高举抱头遮雨
+                            armLPitch = -124f + sin(t * 12f + r.phase) * 10f
+                            armRPitch = -124f - sin(t * 12f + r.phase) * 10f
+                            armLRoll = 28f
+                            armRRoll = -28f
+                        }
 
-                // 6. 10 个黏土居民生命表现（位置、朝向、跳跃/抬头挥手/围圈舞）
-                val isLookingUp = lookUpFrames > 0
-                if (lookUpFrames > 0) lookUpFrames -= 1
+                        WeatherType.NIGHT -> {
+                            val cyc = (t * 0.6f + r.phase) % 6f
+                            targetX = r.nightX + sin(t * 0.45f + r.phase) * 0.016f
+                            targetZ = r.nightZ + cos(t * 0.40f + r.phase) * 0.012f
+                            desiredYaw = (if (targetX < 0f) 42f else -42f) + if (cyc > 3.5f) sin(t * 1.4f) * 20f else 0f
+                            desiredPitch = 10f + sin(t * 1.8f + r.phase) * 4f
+                            desiredRoll = sin(t * 1.8f + r.phase) * 5f
+                            moveRate = 0.08f
+                            armLPitch = -12f
+                            armRPitch = -12f
+                        }
 
-                val residentTotal = refs.residents.size.coerceAtLeast(1)
-                refs.residents.forEachIndexed { idx, r ->
-                    val lookingHero = isLookingUp && (r.isPlazaCore || uiState.isCelebration)
-                    var targetX: Float
-                    var targetZ: Float
-                    var desiredYaw: Float
-                    var desiredPitch = 0f
-                    var desiredRoll = 0f
-                    var hopY = 0f
-                    var moveRate = 0.055f
+                        WeatherType.SNOW -> {
+                            val sAng = t * 0.90f + r.phase
+                            targetX = r.snowX + sin(sAng) * 0.042f
+                            targetZ = r.snowZ + cos(sAng * 0.85f) * 0.028f
+                            desiredYaw = Math.toDegrees(atan2(cos(sAng).toDouble(), (-sin(sAng * 0.85f)).toDouble())).toFloat()
+                            hopY = abs(sin(t * 5.2f + r.phase)) * 0.032f // 戏雪跃起 >= 35% 身高
+                            desiredPitch = -14f
+                            desiredRoll = sin(t * 5.2f + r.phase) * 11f
+                            moveRate = 0.11f
+                            armLPitch = -115f
+                            armRPitch = -115f
+                            armLRoll = -30f
+                            armRRoll = 30f
+                        }
 
-                    if (lookingHero) {
-                        targetX = r.lookUpX
-                        targetZ = r.lookUpZ
-                        desiredYaw = 0f // 面向用户前方
-                        desiredPitch = -22f // 抬头望向用户
-                        desiredRoll = sin(t * 9.5f + r.phase) * 14f // 挥手摇摆
-                        hopY = kotlin.math.abs(sin(t * 5.2f + r.phase)) * 0.015f
-                        moveRate = 0.10f
-                    } else if (uiState.isCelebration) {
-                        val ringAngle = (idx.toFloat() / residentTotal.toFloat()) * (Math.PI.toFloat() * 2f) + t * 0.55f
-                        val cx = 0f
-                        val cz = 0.275f
-                        targetX = cx + cos(ringAngle) * 0.19f
-                        targetZ = cz + sin(ringAngle) * 0.115f
-                        desiredYaw = Math.toDegrees(atan2((cx - targetX).toDouble(), (cz - targetZ).toDouble())).toFloat()
-                        desiredPitch = -5f
-                        desiredRoll = sin(t * 7.2f + r.phase) * 8f
-                        hopY = kotlin.math.abs(sin(t * 5.8f + r.phase)) * 0.011f
-                        moveRate = 0.095f
-                    } else {
-                        when (w) {
-                            WeatherType.RAIN -> {
-                                targetX = r.shelterX
-                                targetZ = r.shelterZ
-                                val dx = targetX - r.curX
-                                val dz = targetZ - r.curZ
-                                desiredYaw = if (dx * dx + dz * dz > 0.00015f) {
-                                    Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
-                                } else {
-                                    18f
-                                }
-                                desiredPitch = 16f // 低头快步躲雨
-                                hopY = if (dx * dx + dz * dz > 0.0002f) kotlin.math.abs(sin(t * 10f + r.phase)) * 0.008f else 0f
-                                moveRate = 0.135f
-                            }
-                            WeatherType.NIGHT -> {
-                                val cyc = (t * 0.6f + r.phase) % 6f
-                                targetX = r.nightX + sin(t * 0.45f + r.phase) * 0.016f
-                                targetZ = r.nightZ + cos(t * 0.40f + r.phase) * 0.012f
-                                desiredYaw = (if (targetX < 0f) 42f else -42f) + if (cyc > 3.5f) sin(t * 1.4f) * 18f else 0f
-                                desiredRoll = sin(t * 1.4f + r.phase) * 2.5f
-                                moveRate = 0.06f
-                            }
-                            WeatherType.SNOW -> {
-                                val sAng = t * 0.72f + r.phase
-                                targetX = r.snowX + sin(sAng) * 0.036f
-                                targetZ = r.snowZ + cos(sAng * 0.85f) * 0.024f
-                                desiredYaw = Math.toDegrees(atan2(cos(sAng).toDouble(), (-sin(sAng * 0.85f)).toDouble())).toFloat()
-                                hopY = kotlin.math.abs(sin(t * 4.8f + r.phase)) * 0.010f
-                                desiredRoll = sin(t * 4.8f + r.phase) * 6f
-                                moveRate = 0.08f
-                            }
-                            WeatherType.WIND -> {
-                                targetX = r.homeX * 0.85f + sin(t * 0.8f + r.phase) * 0.022f
-                                targetZ = r.homeZ + cos(t * 0.7f + r.phase) * 0.015f
-                                desiredYaw = -35f
-                                desiredRoll = 7f + sin(t * 4.2f + r.phase) * 3.5f
-                                moveRate = 0.065f
-                            }
-                            WeatherType.SUNNY -> {
-                                when (r.role) {
-                                    ResidentRole.PLAZA_WALK -> {
-                                        val speedBoost = if (uiState.showPostRainRainbow) 1.25f else 1.0f
-                                        val cyc = (t * speedBoost + r.phase * 1.4f) % 8.0f
-                                        if (cyc < 2.8f) {
-                                            val frac = cyc / 2.8f
-                                            targetX = r.homeX + (r.walkEndX - r.homeX) * frac
-                                            targetZ = r.homeZ + (r.walkEndZ - r.homeZ) * frac
-                                            desiredYaw = Math.toDegrees(atan2((r.walkEndX - r.homeX).toDouble(), (r.walkEndZ - r.homeZ).toDouble())).toFloat()
-                                            hopY = kotlin.math.abs(sin(t * 7.2f + r.phase)) * 0.0065f
-                                            desiredRoll = sin(t * 7.2f + r.phase) * 4f
-                                        } else if (cyc < 4.0f) {
-                                            targetX = r.walkEndX
-                                            targetZ = r.walkEndZ
-                                            val legYaw = Math.toDegrees(atan2((r.walkEndX - r.homeX).toDouble(), (r.walkEndZ - r.homeZ).toDouble())).toFloat()
-                                            desiredYaw = legYaw + sin((cyc - 2.8f) * 3.0f) * 42f
-                                            desiredPitch = sin(t * 3.2f + r.phase) * 6f
-                                        } else if (cyc < 6.8f) {
-                                            val frac = (cyc - 4.0f) / 2.8f
-                                            targetX = r.walkEndX + (r.homeX - r.walkEndX) * frac
-                                            targetZ = r.walkEndZ + (r.homeZ - r.walkEndZ) * frac
-                                            desiredYaw = Math.toDegrees(atan2((r.homeX - r.walkEndX).toDouble(), (r.homeZ - r.walkEndZ).toDouble())).toFloat()
-                                            hopY = kotlin.math.abs(sin(t * 7.2f + r.phase)) * 0.0065f
-                                            desiredRoll = sin(t * 7.2f + r.phase) * 4f
-                                        } else {
-                                            targetX = r.homeX
-                                            targetZ = r.homeZ
-                                            val legYaw = Math.toDegrees(atan2((r.homeX - r.walkEndX).toDouble(), (r.homeZ - r.walkEndZ).toDouble())).toFloat()
-                                            desiredYaw = legYaw + sin((cyc - 6.8f) * 3.0f) * 42f
-                                            desiredPitch = sin(t * 3.2f + r.phase) * 6f
-                                        }
-                                        moveRate = 0.16f
-                                    }
-                                    ResidentRole.PAIR_CHAT -> {
-                                        targetX = r.homeX + sin(t * 0.9f + r.phase) * 0.008f
-                                        targetZ = r.homeZ + cos(t * 0.8f + r.phase) * 0.006f
-                                        desiredYaw = Math.toDegrees(atan2((r.partnerX - r.homeX).toDouble(), (r.partnerZ - r.homeZ).toDouble())).toFloat()
-                                        val speakActive = sin(t * 1.4f + r.phase) > -0.1f
-                                        desiredPitch = if (speakActive) sin(t * 5.2f + r.phase) * 11f else 0f
-                                        desiredRoll = if (speakActive) sin(t * 6.0f + r.phase) * 9f else 0f
-                                        hopY = if (speakActive) kotlin.math.abs(sin(t * 4.5f + r.phase)) * 0.005f else 0f
-                                        moveRate = 0.10f
-                                    }
-                                    ResidentRole.POND_ORBIT -> {
-                                        val ang = t * 0.42f + r.phase
-                                        targetX = cos(ang) * 0.175f
-                                        targetZ = 0.02f + sin(ang) * 0.155f
-                                        val vx = -sin(ang) * 0.175f
-                                        val vz = cos(ang) * 0.155f
-                                        desiredYaw = Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat()
-                                        hopY = kotlin.math.abs(sin(t * 6.4f + r.phase)) * 0.006f
-                                        desiredRoll = sin(t * 6.4f + r.phase) * 4f
-                                        moveRate = 0.14f
-                                    }
-                                    ResidentRole.TREE_REST -> {
-                                        val cyc = (t * 0.8f + r.phase) % 6.0f
-                                        val frac = if (cyc < 2.0f) cyc / 2.0f else if (cyc < 4.0f) 1f else if (cyc < 5.0f) 1f - (cyc - 4.0f) else 0f
+                        WeatherType.WIND -> {
+                            targetX = r.homeX * 0.85f + sin(t * 0.9f + r.phase) * 0.024f
+                            targetZ = r.homeZ + cos(t * 0.8f + r.phase) * 0.018f
+                            desiredYaw = -35f
+                            desiredPitch = 18f
+                            desiredRoll = 22f + sin(t * 4.8f + r.phase) * 7f // 明显顶风倾斜
+                            hopY = abs(sin(t * 4.8f + r.phase)) * 0.008f
+                            moveRate = 0.08f
+                            armLRoll = -46f
+                            armRRoll = 46f
+                        }
+
+                        WeatherType.SUNNY -> {
+                            when (r.role) {
+                                ResidentRole.PLAZA_WALK -> {
+                                    val speedBoost = if (state.showPostRainRainbow) 1.32f else 1.15f
+                                    val cyc = (t * speedBoost + r.phase * 1.4f) % 8.0f
+                                    if (cyc < 2.8f) {
+                                        val frac = cyc / 2.8f
                                         targetX = r.homeX + (r.walkEndX - r.homeX) * frac
                                         targetZ = r.homeZ + (r.walkEndZ - r.homeZ) * frac
-                                        desiredYaw = if (cyc in 2.0f..4.0f) sin(t * 1.6f) * 35f else 28f
-                                        hopY = if (cyc < 2.0f || cyc > 4.0f) kotlin.math.abs(sin(t * 5.6f)) * 0.0045f else 0f
-                                        moveRate = 0.10f
+                                        desiredYaw = Math.toDegrees(atan2((r.walkEndX - r.homeX).toDouble(), (r.walkEndZ - r.homeZ).toDouble())).toFloat()
+                                        hopY = abs(sin(t * 8.6f + r.phase)) * 0.013f // +80% 步态弹跳
+                                        desiredPitch = 14f
+                                        desiredRoll = sin(t * 8.6f + r.phase) * 10f
+                                        armLPitch = sin(t * 8.6f + r.phase) * 42f
+                                        armRPitch = -armLPitch
+                                    } else if (cyc < 4.0f) {
+                                        targetX = r.walkEndX
+                                        targetZ = r.walkEndZ
+                                        val legYaw = Math.toDegrees(atan2((r.walkEndX - r.homeX).toDouble(), (r.walkEndZ - r.homeZ).toDouble())).toFloat()
+                                        desiredYaw = legYaw + sin((cyc - 2.8f) * 3.0f) * 48f
+                                        desiredPitch = sin(t * 3.8f + r.phase) * 12f
+                                        armRPitch = -75f
+                                        armRRoll = 20f + sin(t * 9f + r.phase) * 20f
+                                    } else if (cyc < 6.8f) {
+                                        val frac = (cyc - 4.0f) / 2.8f
+                                        targetX = r.walkEndX + (r.homeX - r.walkEndX) * frac
+                                        targetZ = r.walkEndZ + (r.homeZ - r.walkEndZ) * frac
+                                        desiredYaw = Math.toDegrees(atan2((r.homeX - r.walkEndX).toDouble(), (r.homeZ - r.walkEndZ).toDouble())).toFloat()
+                                        hopY = abs(sin(t * 8.6f + r.phase)) * 0.013f
+                                        desiredPitch = 14f
+                                        desiredRoll = sin(t * 8.6f + r.phase) * 10f
+                                        armLPitch = sin(t * 8.6f + r.phase) * 42f
+                                        armRPitch = -armLPitch
+                                    } else {
+                                        targetX = r.homeX
+                                        targetZ = r.homeZ
+                                        val legYaw = Math.toDegrees(atan2((r.homeX - r.walkEndX).toDouble(), (r.homeZ - r.walkEndZ).toDouble())).toFloat()
+                                        desiredYaw = legYaw + sin((cyc - 6.8f) * 3.0f) * 48f
+                                        desiredPitch = sin(t * 3.8f + r.phase) * 12f
                                     }
+                                    moveRate = 0.19f
+                                }
+
+                                ResidentRole.PAIR_CHAT -> {
+                                    targetX = r.homeX + sin(t * 0.9f + r.phase) * 0.010f
+                                    targetZ = r.homeZ + cos(t * 0.8f + r.phase) * 0.008f
+                                    desiredYaw = Math.toDegrees(atan2((r.partnerX - r.homeX).toDouble(), (r.partnerZ - r.homeZ).toDouble())).toFloat()
+                                    val speakActive = sin(t * 1.6f + r.phase) > -0.15f
+                                    desiredPitch = if (speakActive) sin(t * 5.6f + r.phase) * 19f else 0f // 强烈点头交流
+                                    desiredRoll = if (speakActive) sin(t * 6.2f + r.phase) * 11f else 0f
+                                    hopY = if (speakActive) abs(sin(t * 5.0f + r.phase)) * 0.012f else 0f
+                                    if (speakActive) {
+                                        armRPitch = -95f
+                                        armRRoll = 18f + sin(t * 10f + r.phase) * 28f
+                                    }
+                                    moveRate = 0.12f
+                                }
+
+                                ResidentRole.POND_ORBIT -> {
+                                    val ang = t * 0.52f + r.phase
+                                    targetX = cos(ang) * 0.175f
+                                    targetZ = 0.02f + sin(ang) * 0.155f
+                                    val vx = -sin(ang) * 0.175f
+                                    val vz = cos(ang) * 0.155f
+                                    desiredYaw = Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat()
+                                    hopY = abs(sin(t * 7.8f + r.phase)) * 0.012f
+                                    desiredPitch = 12f
+                                    desiredRoll = sin(t * 7.8f + r.phase) * 9f
+                                    armLPitch = sin(t * 7.8f + r.phase) * 38f
+                                    armRPitch = -armLPitch
+                                    moveRate = 0.16f
+                                }
+
+                                ResidentRole.TREE_REST -> {
+                                    val cyc = (t * 0.85f + r.phase) % 6.0f
+                                    val frac = if (cyc < 2.0f) cyc / 2.0f else if (cyc < 4.0f) 1f else if (cyc < 5.0f) 1f - (cyc - 4.0f) else 0f
+                                    targetX = r.homeX + (r.walkEndX - r.homeX) * frac
+                                    targetZ = r.homeZ + (r.walkEndZ - r.homeZ) * frac
+                                    desiredYaw = if (cyc in 2.0f..4.0f) sin(t * 1.8f) * 42f else 28f
+                                    hopY = if (cyc < 2.0f || cyc > 4.0f) abs(sin(t * 6.8f)) * 0.010f else 0f
+                                    desiredRoll = sin(t * 3.0f + r.phase) * 7f
+                                    moveRate = 0.12f
                                 }
                             }
                         }
                     }
-
-                    r.curX += (targetX - r.curX) * moveRate
-                    r.curZ += (targetZ - r.curZ) * moveRate
-                    val yawDiff = ((desiredYaw - r.curYaw + 540f) % 360f) - 180f
-                    r.curYaw += yawDiff * 0.14f
-
-                    val groundY = meadowHeightLocal(r.curX, r.curZ)
-                    r.entity.components.get<TransformComponent>()?.apply {
-                        setPosition(Vector3(r.curX, groundY + hopY, r.curZ))
-                        setQuaternion(combineYawPitchRoll(r.curYaw, desiredPitch, desiredRoll))
-                    }
                 }
 
-                delay(33L)
+                r.curX += (targetX - r.curX) * moveRate
+                r.curZ += (targetZ - r.curZ) * moveRate
+                val yawDiff = ((desiredYaw - r.curYaw + 540f) % 360f) - 180f
+                r.curYaw += yawDiff * 0.16f
+                r.curPitch += (desiredPitch - r.curPitch) * 0.18f
+
+                // 跳跃挤扁/拉伸 squash & stretch
+                val stretchRatio = (hopY / 0.032f).coerceIn(0f, 1f)
+                val sx = 0.55f * (1f - 0.10f * stretchRatio)
+                val sy = 0.55f * (1f + 0.16f * stretchRatio)
+                val sz = 0.55f * (1f - 0.10f * stretchRatio)
+
+                val groundY = meadowHeightLocal(r.curX, r.curZ)
+                r.entity.components.get<TransformComponent>()?.apply {
+                    setPosition(Vector3(r.curX, groundY + hopY, r.curZ))
+                    setQuaternion(combineYawPitchRoll(r.curYaw, r.curPitch, desiredRoll))
+                    setScaleVector(Vector3(sx, sy, sz))
+                }
+                r.armLeft?.components?.get<TransformComponent>()?.apply {
+                    setPosition(ARM_L_ORIGIN)
+                    setQuaternion(combineYawPitchRoll(0f, armLPitch, armLRoll))
+                }
+                r.armRight?.components?.get<TransformComponent>()?.apply {
+                    setPosition(ARM_R_ORIGIN)
+                    setQuaternion(combineYawPitchRoll(0f, armRPitch, armRRoll))
+                }
             }
+
+            delay(33L)
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
+            hmdTracker.stop()
             refs.allOwnedEntities.forEach { runCatching { it.destroy() } }
             refs.allOwnedEntities.clear()
         }
     }
 
+    val dragToMeterScale = remember(density) { 1f / (density.density * 760f).coerceAtLeast(500f) }
+
     Box(modifier = modifier.fillMaxSize()) {
         SpatialView(
             modifier = Modifier
                 .fillMaxSize()
+                // 1. 独立 PointerInput：3D 点击手势
                 .pointerInput(Unit) {
                     detectSpatialTapGesture(
                         context = context,
                         targetedToEntity = TargetEntity.any(),
                     ) { tap ->
-                        resolveInteractableEntity(tap.targetEntity, refs)?.let(onTapInteractable)
+                        resolveInteractableEntity(tap.targetEntity, refs)?.let { kind ->
+                            Log.i(TAG_GESTURE, "SpatialTap on $kind")
+                            latestOnTap(kind)
+                        }
                     }
+                }
+                // 2. 独立 PointerInput：3D 捏合拖拽手势（云朵局部降雨 / 日月球调时段 / 轻扫风车）
+                .pointerInput(Unit) {
+                    detectSpatialDragGesture(
+                        context = context,
+                        targetedToEntity = TargetEntity.any { hit ->
+                            val k = resolveInteractableEntity(hit, refs)
+                            k == TownInteractable.CLOUD || k == TownInteractable.CELESTIAL || k == TownInteractable.WINDMILL
+                        },
+                        onDragStart = { _, dragStart ->
+                            dragTargetKind = resolveInteractableEntity(dragStart.targetEntity, refs)
+                            liveCloudOffsetX = latestState.cloudOffsetX
+                            liveCloudOffsetZ = latestState.cloudOffsetZ
+                            liveSunTime = latestState.timeOfDay
+                            windmillDragEnergy = 0f
+                            Log.i(TAG_GESTURE, "SpatialDragStart target=$dragTargetKind kind=${dragStart.interactionKind}")
+                        },
+                        onDrag = { dragVal ->
+                            val delta = dragVal.dragAmount
+                            val active = dragTargetKind ?: resolveInteractableEntity(dragVal.targetEntity, refs)
+                            when (active) {
+                                TownInteractable.CLOUD -> {
+                                    liveCloudOffsetX = (liveCloudOffsetX + delta.x * dragToMeterScale).coerceIn(-0.28f, 0.28f)
+                                    liveCloudOffsetZ = (liveCloudOffsetZ + delta.z * dragToMeterScale - delta.y * dragToMeterScale * 0.35f).coerceIn(-0.18f, 0.18f)
+                                    val overFlower = isCloudInFlowerbedZone(liveCloudOffsetX, liveCloudOffsetZ)
+                                    latestOnCloudDrag(liveCloudOffsetX, liveCloudOffsetZ, overFlower)
+                                }
+
+                                TownInteractable.CELESTIAL -> {
+                                    val dTime = (delta.x * 1.3f - delta.y * 0.9f) * dragToMeterScale
+                                    liveSunTime = (liveSunTime + dTime).coerceIn(0f, 1f)
+                                    latestOnSunScrub(liveSunTime)
+                                }
+
+                                TownInteractable.WINDMILL -> {
+                                    val swipeSpeed = hypot(delta.x, delta.y) * dragToMeterScale
+                                    windmillBoostEnergy = (windmillBoostEnergy + swipeSpeed * 6.5f).coerceAtMost(2.0f)
+                                    windmillDragEnergy += swipeSpeed
+                                }
+
+                                else -> Unit
+                            }
+                        },
+                        onDragEnd = {
+                            if (dragTargetKind == TownInteractable.WINDMILL && windmillDragEnergy > 0.02f) {
+                                latestOnWindmillSwipe((windmillDragEnergy * 8f).coerceIn(0.4f, 1.5f))
+                            }
+                            Log.i(TAG_GESTURE, "SpatialDragEnd target=$dragTargetKind")
+                            dragTargetKind = null
+                        },
+                        onDragCancel = {
+                            dragTargetKind = null
+                        },
+                    )
                 },
             initial = { content, _ ->
                 val tracked = refs.allOwnedEntities
@@ -511,7 +748,7 @@ fun CloudTown3DViewport(
                 val keyLight = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(1.1f, 1.4f, 0.9f), Rotation3D(-36f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(DirectionalLightComponent(Color4(1.0f, 0.91f, 0.76f, 1f), 2600f, true))
+                    components.set(DirectionalLightComponent(Color4(1.0f, 0.93f, 0.82f, 1f), 2580f, true))
                 }
                 content.addEntity(keyLight)
                 tracked.add(keyLight)
@@ -538,7 +775,7 @@ fun CloudTown3DViewport(
                 val pointLight = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(0.0f, 0.08f, -0.02f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(PointLightComponent(Color4(1.0f, 0.84f, 0.48f, 1f), 90f, 1.8f))
+                    components.set(PointLightComponent(Color4(1.0f, 0.84f, 0.48f, 1f), 100f, 1.8f))
                 }
                 content.addEntity(pointLight)
                 tracked.add(pointLight)
@@ -546,8 +783,8 @@ fun CloudTown3DViewport(
 
                 val bakeryLight = Entity().apply {
                     enabled = true
-                    components.set(TransformComponent(Vector3(-0.12f, 0.08f, -0.18f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(PointLightComponent(Color4(1.0f, 0.76f, 0.34f, 1f), 0f, 1.2f))
+                    components.set(TransformComponent(Vector3(-0.14f, 0.08f, -0.18f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
+                    components.set(PointLightComponent(Color4(1.0f, 0.76f, 0.34f, 1f), 0f, 1.3f))
                 }
                 content.addEntity(bakeryLight)
                 tracked.add(bakeryLight)
@@ -555,8 +792,8 @@ fun CloudTown3DViewport(
 
                 val lampLeftLight = Entity().apply {
                     enabled = true
-                    components.set(TransformComponent(Vector3(-0.16f, 0.06f, 0.00f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(PointLightComponent(Color4(1.0f, 0.82f, 0.38f, 1f), 0f, 1.0f))
+                    components.set(TransformComponent(Vector3(-0.18f, 0.06f, 0.02f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
+                    components.set(PointLightComponent(Color4(1.0f, 0.82f, 0.38f, 1f), 0f, 1.1f))
                 }
                 content.addEntity(lampLeftLight)
                 tracked.add(lampLeftLight)
@@ -564,14 +801,14 @@ fun CloudTown3DViewport(
 
                 val lampRightLight = Entity().apply {
                     enabled = true
-                    components.set(TransformComponent(Vector3(0.16f, 0.06f, 0.00f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(PointLightComponent(Color4(1.0f, 0.82f, 0.38f, 1f), 0f, 1.0f))
+                    components.set(TransformComponent(Vector3(0.18f, 0.06f, 0.02f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
+                    components.set(PointLightComponent(Color4(1.0f, 0.82f, 0.38f, 1f), 0f, 1.1f))
                 }
                 content.addEntity(lampRightLight)
                 tracked.add(lampRightLight)
                 refs.lampRightLightEntity = lampRightLight
 
-                // 岛屿厚底座微缩沙盘
+                // 岛屿厚底座微缩沙盘（占正前方 70%-80% 视觉宽度）
                 val island = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(ISLAND_BASE_POS, Rotation3D(ISLAND_TILT_X, RotationAxis3D.X).toQuaternion(), Vector3(ISLAND_SCALE, ISLAND_SCALE, ISLAND_SCALE)))
@@ -585,6 +822,17 @@ fun CloudTown3DViewport(
                 refs.puddlesEntity = loadSceneModel("rain_puddles.usdz", island, startEnabled = false, tracked = tracked)
                 val islandSnow = loadSceneModel("island_snow_cap.usdz", island, startEnabled = false, tracked = tracked)
 
+                // 云朵投地接触影
+                refs.cloudShadowEntity = loadSceneModel("cloud_shadow.usdz", island, Vector3(0f, 0.022f, 0f), tracked = tracked)
+
+                // 干枯 vs 绽放因果花圃（左前草坡，拖云降雨中心点）
+                refs.flowerbedDryEntity = loadSceneModel("flowerbed_dry.usdz", island, FLOWERBED_LOCAL_POS, tracked = tracked)
+                refs.flowerbedBloomEntity = loadSceneModel("flowerbed_bloom.usdz", island, FLOWERBED_LOCAL_POS, startEnabled = false, tracked = tracked)
+
+                // 广场原木双长椅
+                loadSceneModel("plaza_benches.usdz", island, Vector3(-0.16f, 0.014f, 0.20f), yaw = 24f, tracked = tracked)
+                loadSceneModel("plaza_benches.usdz", island, Vector3(0.16f, 0.014f, 0.20f), yaw = -24f, tracked = tracked)
+
                 val pond = loadSceneModel("pond.usdz", island, Vector3(0.0f, 0.015f, 0.02f), tracked = tracked)
                 refs.pondEntity = pond
                 pond?.let { p ->
@@ -592,7 +840,7 @@ fun CloudTown3DViewport(
                 }
                 loadSceneModel("bridge.usdz", island, Vector3(0.0f, 0.016f, 0.02f), yaw = 8f, tracked = tracked)
 
-                // 三栋放大约 25% 且高度错落的奶油大屋（后景中央，居民约屋高 1/3）
+                // 三栋奶油大屋（含十字窗框百叶窗 + 面包屋温暖炊烟）
                 val houses = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(0.0f, 0.028f, -0.22f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
@@ -606,18 +854,19 @@ fun CloudTown3DViewport(
                 loadSceneModel("cottages.usdz", houses, tracked = tracked)
                 refs.bakeryWindowLit = loadSceneModel("bakery_window_lit.usdz", houses, startEnabled = false, tracked = tracked)
                 refs.cottageWindowsLit = loadSceneModel("cottage_windows_lit.usdz", houses, startEnabled = false, tracked = tracked)
+                refs.chimneySmokeEntity = loadSceneModel("chimney_smoke.usdz", houses, Vector3(-0.155f, 0.25f, 0.018f), startEnabled = false, tracked = tracked)
                 val cottageSnow = loadSceneModel("cottage_snow_caps.usdz", houses, startEnabled = false, tracked = tracked)
                 houses.components.set(
                     AccessibilityComponent(label = "小屋", value = "点击查看面包屋与小屋居民留言").apply { isAccessibilityElement = true }
                 )
                 content.setAccessibilityActions(houses, "cloudtown.house") {
                     onClick(label = "拜访小屋") {
-                        onTapInteractable(TownInteractable.HOUSE)
+                        latestOnTap(TownInteractable.HOUSE)
                         true
                     }
                 }
 
-                // 雕塑大树（约为居民 2.5 倍高，左后草坪与小屋清楚分离）
+                // 3 层树冠雕塑大树
                 val tree = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(-0.40f, 0.014f, -0.09f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
@@ -635,16 +884,16 @@ fun CloudTown3DViewport(
                 )
                 content.setAccessibilityActions(tree, "cloudtown.tree") {
                     onClick(label = "轻触大树") {
-                        onTapInteractable(TownInteractable.TREE)
+                        latestOnTap(TownInteractable.TREE)
                         true
                     }
                 }
 
-                // 右后瘦高风车（与右屋及天际日月球留出清楚间隔）
+                // 右后山坡风车（支持点击及轻扫加速 + 空间风声源）
                 val windmill = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(0.40f, 0.016f, -0.09f), Rotation3D(-14f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.20f, 0.30f, 0.20f)).offsetByTranslation(Vector3(0f, 0.15f, 0f))), PhysicsMaterialResource()))
+                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.22f, 0.32f, 0.22f)).offsetByTranslation(Vector3(0f, 0.15f, 0f))), PhysicsMaterialResource()))
                     components.set(InteractableComponent())
                     components.set(HoverEffectComponent())
                 }
@@ -654,16 +903,16 @@ fun CloudTown3DViewport(
                 loadSceneModel("windmill_tower.usdz", windmill, tracked = tracked)
                 refs.windmillBladesEntity = loadSceneModel("windmill_blades.usdz", windmill, Vector3(0f, 0.178f, 0.052f), tracked = tracked)
                 windmill.components.set(
-                    AccessibilityComponent(label = "风车", value = "点击加速旋转").apply { isAccessibilityElement = true }
+                    AccessibilityComponent(label = "风车", value = "点击或轻扫加速旋转").apply { isAccessibilityElement = true }
                 )
                 content.setAccessibilityActions(windmill, "cloudtown.windmill") {
                     onClick(label = "拨动风车") {
-                        onTapInteractable(TownInteractable.WINDMILL)
+                        latestOnTap(TownInteractable.WINDMILL)
                         true
                     }
                 }
 
-                // 两盏前景广场低矮精致路灯（约居民 1.4 倍，让开树与风铃）
+                // 两盏前景广场路灯
                 val lampsGroup = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(Vector3(0f, 0f, 0f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
@@ -699,16 +948,16 @@ fun CloudTown3DViewport(
                 )
                 content.setAccessibilityActions(lampsGroup, "cloudtown.lamp") {
                     onClick(label = "点亮路灯") {
-                        onTapInteractable(TownInteractable.STREETLAMP)
+                        latestOnTap(TownInteractable.STREETLAMP)
                         true
                     }
                 }
 
                 refs.snowCaps = listOfNotNull(islandSnow, cottageSnow, treeSnow)
 
-                // 五件解锁装饰（右路灯与风铃清楚错开，互不遮挡前景居民与中景桥梁）
+                // 五件解锁装饰（花坛 / 彩虹桥 / 风铃 / 雪人 / 星星灯）
                 val decos: MutableMap<TownDecoration, Entity> = mutableMapOf()
-                loadSceneModel("deco_flowerbed.usdz", island, Vector3(-0.38f, 0.014f, 0.11f), startEnabled = false, tracked = tracked)?.let {
+                loadSceneModel("deco_flowerbed.usdz", island, Vector3(-0.37f, 0.014f, 0.05f), startEnabled = false, tracked = tracked)?.let {
                     decos[TownDecoration.FLOWERBED] = it
                 }
                 loadSceneModel("deco_rainbow_bridge.usdz", island, Vector3(0.0f, 0.014f, -0.075f), yaw = 0f, startEnabled = false, tracked = tracked)?.let {
@@ -725,14 +974,13 @@ fun CloudTown3DViewport(
                 }
                 refs.decorationMap = decos
 
-                // 10 个生命居民 + 萤火虫 + 许愿光灯
                 populateResidentsAndNightProps(islandParent = island, refs = refs)
 
-                // 头顶可点击立体云朵
+                // 头顶可拖拽与点击的立体云朵 + 首次引导光环 + 空间雨声源
                 val cloud = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(CLOUD_BASE_POS, Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(CLOUD_SCALE, CLOUD_SCALE, CLOUD_SCALE)))
-                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.42f, 0.22f, 0.24f))), PhysicsMaterialResource()))
+                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.46f, 0.24f, 0.26f))), PhysicsMaterialResource()))
                     components.set(InteractableComponent())
                     components.set(HoverEffectComponent())
                 }
@@ -745,20 +993,20 @@ fun CloudTown3DViewport(
                 refs.faceSleepy = loadSceneModel("cloud_face_sleepy.usdz", cloud, startEnabled = false, tracked = tracked)
                 refs.faceHappy = loadSceneModel("cloud_face_happy.usdz", cloud, startEnabled = false, tracked = tracked)
                 cloud.components.set(
-                    AccessibilityComponent(label = "立体云朵", value = "点击切换天气并触发回弹与音效").apply { isAccessibilityElement = true }
+                    AccessibilityComponent(label = "立体云朵", value = "点击或拖动云朵至花圃降雨").apply { isAccessibilityElement = true }
                 )
                 content.setAccessibilityActions(cloud, "cloudtown.cloud") {
                     onClick(label = "轻拍云朵换天气") {
-                        onTapInteractable(TownInteractable.CLOUD)
+                        latestOnTap(TownInteractable.CLOUD)
                         true
                     }
                 }
 
-                // 右上方天际可点击日月球（点击切换昼夜）
+                // 天际可拨动与点击的日月球 + 首次引导光环
                 val celestial = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(CELESTIAL_BASE_POS, Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
-                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.12f, 0.12f, 0.12f))), PhysicsMaterialResource()))
+                    components.set(CollisionComponent(listOf(ShapeResource.createBox(Vector3(0.14f, 0.14f, 0.14f))), PhysicsMaterialResource()))
                     components.set(InteractableComponent())
                     components.set(HoverEffectComponent())
                 }
@@ -768,11 +1016,11 @@ fun CloudTown3DViewport(
                 refs.sunOrbEntity = loadSceneModel("sun_orb.usdz", celestial, startEnabled = true, tracked = tracked)
                 refs.moonOrbEntity = loadSceneModel("moon.usdz", celestial, startEnabled = false, tracked = tracked)
                 celestial.components.set(
-                    AccessibilityComponent(label = "天际日月", value = "点击切换昼夜天象").apply { isAccessibilityElement = true }
+                    AccessibilityComponent(label = "天际日月", value = "点击或拨动切换昼夜与色温").apply { isAccessibilityElement = true }
                 )
                 content.setAccessibilityActions(celestial, "cloudtown.celestial") {
                     onClick(label = "切换昼夜") {
-                        onTapInteractable(TownInteractable.CELESTIAL)
+                        latestOnTap(TownInteractable.CELESTIAL)
                         true
                     }
                 }
@@ -781,7 +1029,7 @@ fun CloudTown3DViewport(
                 runCatching {
                     Entity.loadSuspend("asset://sky_rainbow.usdz").apply {
                         enabled = false
-                        components.set(TransformComponent(Vector3(0f, 0.082f, -0.25f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(0.58f, 0.58f, 0.58f)))
+                        components.set(TransformComponent(Vector3(0f, 0.088f, -0.26f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(0.64f, 0.64f, 0.64f)))
                         content.addEntity(this)
                         tracked.add(this)
                         refs.rainbowEntity = this
