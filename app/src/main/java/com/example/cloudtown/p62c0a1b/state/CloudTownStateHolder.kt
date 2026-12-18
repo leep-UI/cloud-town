@@ -92,6 +92,7 @@ class CloudTownStateHolder(
                 state = state.copy(
                     timeOfDay = targetTime,
                     onboardingActive = false,
+                    hasInteractedWeather = true,
                 ),
                 weather = weather,
                 forceCloudBounce = false,
@@ -114,6 +115,7 @@ class CloudTownStateHolder(
                 state = state.copy(
                     timeOfDay = targetTime,
                     onboardingActive = false,
+                    hasInteractedWeather = true,
                 ),
                 weather = nextWeather,
                 forceCloudBounce = true,
@@ -124,9 +126,7 @@ class CloudTownStateHolder(
     }
 
     /**
-     * 捏合拖拽 3D 云朵：
-     * - 拖至干枯花圃上方 -> 触发局部落雨因果链（花圃绽放、居民抱头躲屋檐、面包屋提前亮灯）
-     * - 雨天将乌云移开到右侧晴朗空域 -> 放晴因果链（水洼散开、居民回长椅、彩虹出现）
+     * 3D 云朵位置变化触发花圃与晴朗反馈（兼容单元测试与状态推进）。
      */
     fun onCloudDragged(offsetX: Float, offsetZ: Float, overFlowerbed: Boolean) {
         _uiState.update { state ->
@@ -137,6 +137,7 @@ class CloudTownStateHolder(
                 cloudOffsetZ = clampedZ,
                 isCloudOverFlowerbed = overFlowerbed,
                 onboardingActive = false,
+                hasInteractedWeather = true,
             )
             when {
                 overFlowerbed && state.currentWeather != WeatherType.RAIN -> {
@@ -145,7 +146,7 @@ class CloudTownStateHolder(
                         state = movedState.copy(timeOfDay = safeTime, isFlowerbedBlooming = true),
                         weather = WeatherType.RAIN,
                         forceCloudBounce = true,
-                        customPrefix = "将雨云拖至花圃上方，局部细雨润开花朵！",
+                        customPrefix = "云朵移至花圃上方，局部细雨润开花朵！",
                         countAsIntervention = true,
                         overFlowerbedRain = true,
                     ).also(::persistState)
@@ -157,7 +158,7 @@ class CloudTownStateHolder(
                         state = movedState.copy(timeOfDay = safeTime),
                         weather = WeatherType.SUNNY,
                         forceCloudBounce = false,
-                        customPrefix = "将乌云移开迎来阳光，水洼散开与彩虹浮现！",
+                        customPrefix = "乌云散开迎来阳光，水洼散开与彩虹浮现！",
                         countAsIntervention = true,
                     ).also(::persistState)
                 }
@@ -170,7 +171,7 @@ class CloudTownStateHolder(
     }
 
     /**
-     * 拨动太阳/月亮球连续调节昼夜时间 [0f..1f]（晨曦粉紫 -> 正午暖白 -> 黄昏琥珀 -> 静夜深蓝）。
+     * 天际日月球调节昼夜时间 [0f..1f]（晨曦粉紫 -> 正午暖白 -> 黄昏琥珀 -> 静夜深蓝）。
      */
     fun onSunOrbScrubbed(newTimeOfDay: Float) {
         val clamped = newTimeOfDay.coerceIn(0f, 1f)
@@ -182,18 +183,18 @@ class CloudTownStateHolder(
 
             when {
                 crossedToNight -> applyWeatherTransition(
-                    state = state.copy(timeOfDay = clamped, onboardingActive = false),
+                    state = state.copy(timeOfDay = clamped, onboardingActive = false, hasInteractedWeather = true),
                     weather = WeatherType.NIGHT,
                     forceCloudBounce = false,
-                    customPrefix = "拨动太阳落山入夜，路灯窗灯逐亮，萤火虫浮现。",
+                    customPrefix = "点太阳落山入夜，路灯窗灯逐亮，萤火虫浮现。",
                     countAsIntervention = true,
                 ).also(::persistState)
 
                 crossedToDay -> applyWeatherTransition(
-                    state = state.copy(timeOfDay = clamped, onboardingActive = false),
+                    state = state.copy(timeOfDay = clamped, onboardingActive = false, hasInteractedWeather = true),
                     weather = WeatherType.SUNNY,
                     forceCloudBounce = false,
-                    customPrefix = "拨动天际迎回${newPhase.displayName}日光，小镇苏醒！",
+                    customPrefix = "点月亮球迎回${newPhase.displayName}日光，小镇苏醒！",
                     countAsIntervention = true,
                 ).also(::persistState)
 
@@ -201,13 +202,14 @@ class CloudTownStateHolder(
                     val nextState = state.copy(
                         timeOfDay = clamped,
                         onboardingActive = false,
+                        hasInteractedWeather = true,
                         causalHeadline = if (oldPhase != newPhase) {
                             "${newPhase.displayName}天色 · ${state.currentWeather.displayName}"
                         } else {
                             state.causalHeadline
                         },
                         feedbackMessage = if (oldPhase != newPhase) {
-                            "拨动天际日光：进入「${newPhase.displayName}」暖调光影。"
+                            "点天际日月：进入「${newPhase.displayName}」暖调光影。"
                         } else {
                             state.feedbackMessage
                         },
@@ -299,7 +301,7 @@ class CloudTownStateHolder(
                     "轻触夜空弯月，晨光重新照亮小镇广场。"
                 }
                 applyWeatherTransition(
-                    state = state.copy(timeOfDay = nextTime, onboardingActive = false),
+                    state = state.copy(timeOfDay = nextTime, onboardingActive = false, hasInteractedWeather = true),
                     weather = nextWeather,
                     forceCloudBounce = false,
                     customPrefix = prefix,

@@ -53,9 +53,9 @@ private const val TAG_GESTURE = "CloudTownGesture"
 /**
  * 《云朵小镇 · Cloud Town》原生 MR 3D 体积主舞台：
  * - 占正前方 70%–80% 视觉宽度，配合 StageStyle.Mixed 悬浮在真实房间/桌面上
- * - 3D 直觉手势：捏合拖拽云朵局部降雨（同步地面云影）、拨动日月球调节 4 段色温与昼夜、指尖轻扫风车加速
+ * - 原生 3D 主舞台（占正前方 70%–80% 视觉宽度）+ StageStyle.Mixed 悬浮于真实环境之上
  * - 原生 HMDTrackingProvider：实时计算头显 6DoF 位姿用于「身体凑近张望」与「破壁精准抬头回望」
- * - 10 个 4 款帽饰/发型各异的黏土居民：+80% 步态弹跳、>=35% 身高跳跃、18°–28° 倾角、双臂抱头躲雨/大幅挥手
+ * - 10 个包含红帽/黄帽/蓝围巾三位标志性角色的黏土居民 + 3D 心愿气泡 + 首次进入云朵呼吸光晕
  */
 @Composable
 fun CloudTown3DViewport(
@@ -90,8 +90,10 @@ fun CloudTown3DViewport(
     var happyFaceFrames by remember { mutableIntStateOf(0) }
     var lookUpFrames by remember { mutableIntStateOf(0) }
     var focusLanternFrames by remember { mutableIntStateOf(0) }
+    var wishHeartFrames by remember { mutableIntStateOf(0) }
+    var smoothCelestialTime by remember { mutableFloatStateOf(uiState.timeOfDay) }
 
-    // 实时手势拖动局部累加状态（由 SharedState 重置同步）
+    // 3D 交互实时同步局部状态（由 SharedState 重置同步）
     var dragTargetKind by remember { mutableStateOf<TownInteractable?>(null) }
     var liveCloudOffsetX by remember { mutableFloatStateOf(uiState.cloudOffsetX) }
     var liveCloudOffsetZ by remember { mutableFloatStateOf(uiState.cloudOffsetZ) }
@@ -146,11 +148,12 @@ fun CloudTown3DViewport(
     LaunchedEffect(uiState.wishCompleteTick) {
         if (uiState.wishCompleteTick > 0) {
             happyFaceFrames = 28
+            wishHeartFrames = 30
         }
     }
     LaunchedEffect(uiState.residentLookUpTick) {
         if (uiState.residentLookUpTick > 0) {
-            lookUpFrames = 160
+            lookUpFrames = 95
         }
     }
     LaunchedEffect(uiState.focusCompleteTick) {
@@ -243,24 +246,54 @@ fun CloudTown3DViewport(
                 latestOnHmdProx(hmdSample.worldDistanceToIsland, leanedIn)
             }
 
-            // 1. 云朵漂浮 + 升降高度 + 挤压回弹 + 云影投射地面 + 首次引导光环脉冲
+            // 1. 云朵漂浮（周期 4s，约云高 5% 幅度）+ 挤压回弹 + 云影 + 首次进入边缘呼吸光晕（周期 1.6s）
             val driftAmpX = if (w == WeatherType.WIND) 0.044f else 0.015f
             val driftFreq = if (w == WeatherType.WIND) 1.55f else 0.55f
             val weatherCloudDrop = when (w) {
-                WeatherType.RAIN -> -0.024f
-                WeatherType.SUNNY -> 0.016f
+                WeatherType.RAIN -> -0.022f
+                WeatherType.SUNNY -> 0.014f
                 else -> 0f
             }
             val targetCloudX = CLOUD_BASE_POS.x + state.cloudOffsetX + sin(t * driftFreq) * driftAmpX
-            val targetCloudY = CLOUD_BASE_POS.y + weatherCloudDrop + cos(t * 1.1f) * 0.006f
+            val targetCloudY = CLOUD_BASE_POS.y + weatherCloudDrop + sin(t * 1.5708f) * 0.0065f
             val targetCloudZ = CLOUD_BASE_POS.z + state.cloudOffsetZ
 
-            // 首次进入引导柔光呼吸（高亮云朵与天际太阳）
-            val onboardBreath = if (state.onboardingActive) 1f + 0.055f * sin(t * 3.4f) else 1f
-            val breath = (1f + 0.032f * sin(t * 1.8f)) * onboardBreath
-            refs.celestialRoot?.components?.get<TransformComponent>()?.setScaleVector(
-                Vector3(onboardBreath * 0.88f, onboardBreath * 0.88f, onboardBreath * 0.88f)
-            )
+            val breath = 1f + 0.025f * sin(t * 1.5708f)
+            refs.cloudGlowEntity?.let { glow ->
+                val showHalo = !state.hasInteractedWeather
+                glow.enabled = showHalo
+                if (showHalo) {
+                    val pulse = 0.5f + 0.5f * sin(t * 3.927f) // ~1.6 秒周期
+                    val haloAlpha = 0.20f + 0.40f * pulse    // 20%-60% 透明度
+                    val glowEmissive = 0.42f + 0.65f * pulse
+                    styleMeshNamed(
+                        glow,
+                        "CloudOnboardingHalo",
+                        Color4(1.0f, 0.86f, 0.30f, haloAlpha),
+                        Color4(glowEmissive, glowEmissive * 0.82f, glowEmissive * 0.24f, haloAlpha),
+                        0.90f,
+                    )
+                    val gScale = 1.0f + 0.05f * pulse
+                    glow.components.get<TransformComponent>()?.setScaleVector(Vector3(gScale, gScale, gScale))
+                }
+            }
+
+            // 1.5 秒平滑弧线日月运动
+            val targetCelestialT = if (state.focusRunning) {
+                (0.38f + state.focusProgress.coerceIn(0f, 1f) * 0.42f)
+            } else {
+                state.timeOfDay.coerceIn(0f, 1f)
+            }
+            val tDiff = targetCelestialT - smoothCelestialTime
+            val maxStep = dt * 0.36f
+            smoothCelestialTime += tDiff.coerceIn(-maxStep, maxStep)
+            val curArcPos = celestialArcPosition(smoothCelestialTime, 0f, false)
+            val celestialScale = if (!state.hasInteractedWeather) 1.0f + 0.03f * sin(t * 3.927f) else 1.0f
+            refs.celestialRoot?.components?.get<TransformComponent>()?.apply {
+                setPosition(curArcPos)
+                setScaleVector(Vector3(celestialScale, celestialScale, celestialScale))
+            }
+
             val bounceWave = if (cloudBounceEnergy > 0.01f) {
                 sin((1f - cloudBounceEnergy) * Math.PI.toFloat() * 2.5f) * cloudBounceEnergy
             } else {
@@ -301,9 +334,9 @@ fun CloudTown3DViewport(
             )
 
             val baseBladeSpeed = when (w) {
-                WeatherType.WIND -> 540f
-                WeatherType.SUNNY -> if (state.showPostRainRainbow) 108f else 52f
-                else -> 28f
+                WeatherType.WIND -> 180f
+                WeatherType.SUNNY -> if (state.showPostRainRainbow) 92f else 54f
+                else -> 32f
             }
             val boostSpeed = windmillBoostEnergy * 380f
             if (windmillBoostEnergy > 0f) windmillBoostEnergy = (windmillBoostEnergy - 0.022f).coerceAtLeast(0f)
@@ -466,19 +499,23 @@ fun CloudTown3DViewport(
                     val dz = (hmdLoc.z - r.curZ).coerceAtLeast(0.25f)
                     desiredYaw = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
                     desiredPitch = if (lookingHero) -25f else -20f // 强烈抬头望向真实 HMD
-                    desiredRoll = sin(t * 9.0f + r.phase) * 10f
-                    val jumpWave = abs(sin(t * 5.6f + r.phase))
-                    hopY = if (lookingHero) jumpWave * 0.032f else jumpWave * 0.015f // 高跳 >= 35% 身高
-                    moveRate = 0.12f
-                    // 大幅举臂向用户挥手
-                    armRPitch = -142f
-                    armRRoll = 26f + sin(t * 14f + r.phase) * 44f
-                    armLPitch = if (lookingHero) -132f else -25f
-                    armLRoll = if (lookingHero) -24f - cos(t * 14f + r.phase) * 38f else -10f
+                    val isCenterHero = (idx == 0)
+                    desiredRoll = if (isCenterHero && lookingHero) sin(t * 9.5f) * 16f else sin(t * 8.5f + r.phase) * 9f
+                    val jumpWave = abs(sin(t * 5.8f + r.phase))
+                    hopY = if (lookingHero) jumpWave * (if (isCenterHero) 0.036f else 0.028f) else jumpWave * 0.015f
+                    moveRate = 0.14f
+                    // 红帽核心小人居中大幅挥手（臂摆>=身高30%），黄帽与蓝围巾分立左右陪同
+                    armRPitch = if (isCenterHero && lookingHero) -158f else -140f
+                    armRRoll = if (isCenterHero && lookingHero) 30f + sin(t * 15f) * 54f else 24f + sin(t * 13f + r.phase) * 40f
+                    armLPitch = if (isCenterHero && lookingHero) -150f else if (lookingHero) -132f else -25f
+                    armLRoll = if (lookingHero) -28f - cos(t * 14f + r.phase) * 42f else -10f
                 } else if (state.isCelebration) {
-                    val ringAngle = (idx.toFloat() / residentTotal.toFloat()) * (Math.PI.toFloat() * 2f) + t * 0.55f
+                    // 三位标志性居民居中靠前排（1 黄帽、0 红帽、2 蓝围巾），与其余居民整齐围圆面向广场中心
+                    val slotOrder = intArrayOf(0, 9, 1, 2, 3, 4, 5, 6, 7, 8)
+                    val slot = slotOrder[idx.coerceIn(0, slotOrder.lastIndex)]
+                    val ringAngle = (Math.PI.toFloat() * 0.5f) + (slot.toFloat() / residentTotal.toFloat()) * (Math.PI.toFloat() * 2f) + sin(t * 0.6f) * 0.18f
                     val cx = 0f
-                    val cz = 0.285f
+                    val cz = 0.280f
                     targetX = cx + cos(ringAngle) * 0.225f
                     targetZ = cz + sin(ringAngle) * 0.145f
                     desiredYaw = Math.toDegrees(atan2((cx - targetX).toDouble(), (cz - targetZ).toDouble())).toFloat()
@@ -702,6 +739,52 @@ fun CloudTown3DViewport(
                 }
             }
 
+            // 7. 单个 3D 心愿气泡（对应当前心愿居民头顶上方约半个身高，2s 周期轻浮；完成瞬间切粉色爱心放大 1.3x 后 1s 内收淡）
+            if (wishHeartFrames > 0) wishHeartFrames -= 1
+            val bubbleRoot = refs.wishBubbleRoot
+            if (bubbleRoot != null) {
+                val activeWish = state.currentWish
+                if (wishHeartFrames > 0) {
+                    val elapsed = (30 - wishHeartFrames) / 30f
+                    val popScale = (0.88f * (1.30f - elapsed * 1.15f)).coerceAtLeast(0.05f)
+                    val owner = refs.residents.getOrNull(0)
+                    if (owner != null) {
+                        val oy = meadowHeightLocal(owner.curX, owner.curZ) + 0.145f + elapsed * 0.032f
+                        bubbleRoot.enabled = true
+                        bubbleRoot.components.get<TransformComponent>()?.apply {
+                            setPosition(Vector3(owner.curX, oy, owner.curZ + 0.01f))
+                            setQuaternion(Rotation3D(-18f, RotationAxis3D.X).toQuaternion())
+                            setScaleVector(Vector3(popScale, popScale, popScale))
+                        }
+                        refs.wishIconMap.values.forEach { it.enabled = false }
+                        refs.wishHeartIcon?.enabled = true
+                    }
+                } else if (!state.isCelebration && activeWish != null && refs.residents.isNotEmpty()) {
+                    val ownerIdx = when (activeWish.requiredWeather) {
+                        WeatherType.RAIN -> 1  // 黄草帽居民（左前花圃旁）
+                        WeatherType.SUNNY -> 0 // 红帽居民（正中广场）
+                        WeatherType.WIND -> 2  // 蓝围巾居民（右前风车侧）
+                        WeatherType.SNOW -> 0  // 红帽居民
+                        WeatherType.NIGHT -> 2 // 蓝围巾居民
+                    }.coerceIn(0, refs.residents.lastIndex)
+                    val owner = refs.residents[ownerIdx]
+                    val bob = sin(t * 3.1416f) * 0.0052f // 周期约 2 秒、幅度约气泡高 10%
+                    val by = meadowHeightLocal(owner.curX, owner.curZ) + 0.132f + bob
+                    bubbleRoot.enabled = true
+                    bubbleRoot.components.get<TransformComponent>()?.apply {
+                        setPosition(Vector3(owner.curX, by, owner.curZ + 0.01f))
+                        setQuaternion(Rotation3D(-18f, RotationAxis3D.X).toQuaternion())
+                        setScaleVector(Vector3(0.88f, 0.88f, 0.88f))
+                    }
+                    refs.wishHeartIcon?.enabled = false
+                    refs.wishIconMap.forEach { (wType, iconEnt) ->
+                        iconEnt.enabled = (wType == activeWish.requiredWeather)
+                    }
+                } else {
+                    bubbleRoot.enabled = false
+                }
+            }
+
             delay(33L)
         }
     }
@@ -732,7 +815,7 @@ fun CloudTown3DViewport(
                         }
                     }
                 }
-                // 2. 独立 PointerInput：3D 捏合拖拽手势（云朵局部降雨 / 日月球调时段 / 轻扫风车）
+                // 2. 独立 PointerInput：3D 空间手势联动（点击外兼容空间位移回调）
                 .pointerInput(Unit) {
                     detectSpatialDragGesture(
                         context = context,
@@ -870,7 +953,7 @@ fun CloudTown3DViewport(
                 // 云朵投地接触影
                 refs.cloudShadowEntity = loadSceneModel("cloud_shadow.usdz", island, Vector3(0f, 0.022f, 0f), tracked = tracked)
 
-                // 干枯 vs 绽放因果花圃（左前草坡，拖云降雨中心点）
+                // 干枯 vs 绽放因果花圃（左前草坡，降雨因果核心焦点）
                 refs.flowerbedDryEntity = loadSceneModel("flowerbed_dry.usdz", island, FLOWERBED_LOCAL_POS, tracked = tracked)
                 refs.flowerbedBloomEntity = loadSceneModel("flowerbed_bloom.usdz", island, FLOWERBED_LOCAL_POS, startEnabled = false, tracked = tracked)
 
@@ -1021,7 +1104,25 @@ fun CloudTown3DViewport(
 
                 populateResidentsAndNightProps(islandParent = island, refs = refs)
 
-                // 头顶可拖拽与点击的立体云朵 + 首次引导光环 + 空间雨声源
+                // 单个 3D 心愿气泡节点（挂载在心愿对应居民头顶上方；初始开启保证首帧即可见）
+                val wishBubble = Entity().apply {
+                    enabled = true
+                    components.set(TransformComponent(Vector3(-0.14f, 0.145f, 0.34f), Rotation3D(-18f, RotationAxis3D.X).toQuaternion(), Vector3(0.88f, 0.88f, 0.88f)))
+                }
+                wishBubble.setParent(island)
+                tracked.add(wishBubble)
+                refs.wishBubbleRoot = wishBubble
+                loadSceneModel("wish_bubble_shell.usdz", wishBubble, tracked = tracked)
+                val iconMap = mutableMapOf<WeatherType, Entity>()
+                loadSceneModel("wish_icon_rain.usdz", wishBubble, startEnabled = true, tracked = tracked)?.let { iconMap[WeatherType.RAIN] = it }
+                loadSceneModel("wish_icon_sunny.usdz", wishBubble, startEnabled = false, tracked = tracked)?.let { iconMap[WeatherType.SUNNY] = it }
+                loadSceneModel("wish_icon_wind.usdz", wishBubble, startEnabled = false, tracked = tracked)?.let { iconMap[WeatherType.WIND] = it }
+                loadSceneModel("wish_icon_snow.usdz", wishBubble, startEnabled = false, tracked = tracked)?.let { iconMap[WeatherType.SNOW] = it }
+                loadSceneModel("wish_icon_night.usdz", wishBubble, startEnabled = false, tracked = tracked)?.let { iconMap[WeatherType.NIGHT] = it }
+                refs.wishIconMap = iconMap
+                refs.wishHeartIcon = loadSceneModel("wish_icon_heart.usdz", wishBubble, startEnabled = false, tracked = tracked)
+
+                // 头顶可点击的立体云朵 + 首次进入边缘呼吸光晕 + 空间雨声源
                 val cloud = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(CLOUD_BASE_POS, Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(CLOUD_SCALE, CLOUD_SCALE, CLOUD_SCALE)))
@@ -1033,6 +1134,7 @@ fun CloudTown3DViewport(
                 tracked.add(cloud)
                 refs.cloudRoot = cloud
                 refs.cloudBodyEntity = loadSceneModel("cloud_body.usdz", cloud, tracked = tracked)
+                refs.cloudGlowEntity = loadSceneModel("cloud_onboarding_glow.usdz", cloud, startEnabled = true, tracked = tracked)
                 refs.faceSmile = loadSceneModel("cloud_face_smile.usdz", cloud, startEnabled = true, tracked = tracked)
                 refs.faceRain = loadSceneModel("cloud_face_rain.usdz", cloud, startEnabled = false, tracked = tracked)
                 refs.faceSleepy = loadSceneModel("cloud_face_sleepy.usdz", cloud, startEnabled = false, tracked = tracked)
@@ -1047,7 +1149,7 @@ fun CloudTown3DViewport(
                     }
                 }
 
-                // 天际可拨动与点击的日月球 + 首次引导光环
+                // 天际可点击的日月球（1.5 秒平滑弧线昼夜切换）
                 val celestial = Entity().apply {
                     enabled = true
                     components.set(TransformComponent(CELESTIAL_BASE_POS, Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(1f, 1f, 1f)))
@@ -1074,7 +1176,7 @@ fun CloudTown3DViewport(
                 runCatching {
                     Entity.loadSuspend("asset://sky_rainbow.usdz").apply {
                         enabled = false
-                        components.set(TransformComponent(Vector3(0f, 0.060f, -0.18f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(0.68f, 0.68f, 0.68f)))
+                        components.set(TransformComponent(Vector3(0f, 0.005f, -0.18f), Rotation3D(0f, RotationAxis3D.Y).toQuaternion(), Vector3(0.64f, 0.64f, 0.64f)))
                         content.addEntity(this)
                         tracked.add(this)
                         refs.rainbowEntity = this

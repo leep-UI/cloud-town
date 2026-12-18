@@ -18,6 +18,15 @@ import com.pico.spatial.core.ecs.audio.Directivity
 import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
 import com.pico.spatial.core.ecs.resource.AudioResource
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
 private const val TAG_SPATIAL_AUDIO = "CloudTownSpatialAudio"
 
 /**
@@ -48,6 +57,10 @@ class CloudTownSpatialAudioController(context: Context) {
     private var cloudEntityRef: Entity? = null
     private var windmillEntityRef: Entity? = null
     private var cottagesEntityRef: Entity? = null
+
+    private val fadeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var fadeJob: Job? = null
+    private val currentTrackGains = FloatArray(AudioTrack.entries.size) { 0f }
 
     var ecsAudioReady: Boolean = false
         private set
@@ -170,30 +183,39 @@ class CloudTownSpatialAudioController(context: Context) {
         }
 
         val detailBoost = if (isLeanedIn) 1.22f else 1.0f
-        if (!enabled) {
-            listOf(rainPlayer, windPlayer, cricketsPlayer, musicPlayer).forEach { ctrl ->
-                runCatching { if (ctrl?.isPlaying() == true) ctrl.pause() }
-            }
-            return
+        val targetGains = if (!enabled) {
+            floatArrayOf(0f, 0f, 0f, 0f)
+        } else {
+            floatArrayOf(
+                (volumes.volumeOf(AudioTrack.RAIN) * weight(weather, AudioTrack.RAIN) * detailBoost).coerceIn(0f, 1f),
+                (volumes.volumeOf(AudioTrack.WIND) * weight(weather, AudioTrack.WIND) * detailBoost).coerceIn(0f, 1f),
+                (volumes.volumeOf(AudioTrack.CRICKETS) * weight(weather, AudioTrack.CRICKETS) * detailBoost).coerceIn(0f, 1f),
+                (volumes.volumeOf(AudioTrack.MUSIC) * weight(weather, AudioTrack.MUSIC)).coerceIn(0f, 1f),
+            )
         }
 
-        val gains = mapOf(
-            rainPlayer to (volumes.volumeOf(AudioTrack.RAIN) * weight(weather, AudioTrack.RAIN) * detailBoost).coerceIn(0f, 1f),
-            windPlayer to (volumes.volumeOf(AudioTrack.WIND) * weight(weather, AudioTrack.WIND) * detailBoost).coerceIn(0f, 1f),
-            cricketsPlayer to (volumes.volumeOf(AudioTrack.CRICKETS) * weight(weather, AudioTrack.CRICKETS) * detailBoost).coerceIn(0f, 1f),
-            musicPlayer to (volumes.volumeOf(AudioTrack.MUSIC) * weight(weather, AudioTrack.MUSIC)).coerceIn(0f, 1f),
-        )
-        gains.forEach { (ctrl, gain) ->
-            ctrl ?: return@forEach
-            runCatching {
-                ctrl.setVolume(gain)
-                if (gain <= 0.01f) {
-                    if (ctrl.isPlaying()) ctrl.pause()
-                } else if (!ctrl.isPlaying()) {
-                    ctrl.play()
+        val players = arrayOf(rainPlayer, windPlayer, cricketsPlayer, musicPlayer)
+        fadeJob?.cancel()
+        val startGains = currentTrackGains.copyOf()
+        fadeJob = fadeScope.launch {
+            val steps = 20
+            val stepMs = 50L // 共计约 1.0 秒平滑淡入淡出
+            for (s in 1..steps) {
+                if (!isActive) break
+                val frac = s / steps.toFloat()
+                for (i in 0..3) {
+                    val ctrl = players[i] ?: continue
+                    val gain = (startGains[i] + (targetGains[i] - startGains[i]) * frac).coerceIn(0f, 1f)
+                    currentTrackGains[i] = gain
+                    runCatching {
+                        if (gain > 0.01f && !ctrl.isPlaying()) ctrl.play()
+                        ctrl.setVolume(gain)
+                        if (s == steps && gain <= 0.01f && ctrl.isPlaying()) ctrl.pause()
+                    }.onFailure { err ->
+                        Log.w(TAG_SPATIAL_AUDIO, "AudioPlayerController fade failed: ${err.message}")
+                    }
                 }
-            }.onFailure { err ->
-                Log.w(TAG_SPATIAL_AUDIO, "AudioPlayerController update failed: ${err.message}")
+                if (s < steps) delay(stepMs)
             }
         }
     }
@@ -220,6 +242,8 @@ class CloudTownSpatialAudioController(context: Context) {
     }
 
     fun release() {
+        fadeJob?.cancel()
+        fadeScope.cancel()
         listOf(rainPlayer, windPlayer, cricketsPlayer, musicPlayer).forEach {
             runCatching { it?.stop() }
             runCatching { it?.close() }

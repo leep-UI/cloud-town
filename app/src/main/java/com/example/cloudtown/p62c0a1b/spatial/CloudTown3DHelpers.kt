@@ -22,11 +22,11 @@ import kotlin.math.sin
 
 internal const val TAG_SCENE = "CloudTown3D"
 internal const val ISLAND_SCALE = 0.76f
-internal val ISLAND_BASE_POS = Vector3(0f, 0.045f, 0.02f)
+internal val ISLAND_BASE_POS = Vector3(0f, -0.032f, 0.02f)
 internal const val ISLAND_TILT_X = 22f
-internal const val CLOUD_SCALE = 0.60f
-internal val CLOUD_BASE_POS = Vector3(0f, 0.382f, 0.04f)
-internal val CELESTIAL_BASE_POS = Vector3(0.30f, 0.42f, 0.04f)
+internal const val CLOUD_SCALE = 0.56f
+internal val CLOUD_BASE_POS = Vector3(0f, 0.312f, 0.04f)
+internal val CELESTIAL_BASE_POS = Vector3(0.31f, 0.34f, 0.04f)
 internal val FLOWERBED_LOCAL_POS = Vector3(-0.22f, 0.014f, 0.11f)
 internal val ARM_L_ORIGIN = Vector3(-0.036f, 0.072f, 0.005f)
 internal val ARM_R_ORIGIN = Vector3(0.036f, 0.072f, 0.005f)
@@ -101,11 +101,16 @@ internal class CloudTownSceneRefs {
 
     var cloudRoot: Entity? = null
     var cloudBodyEntity: Entity? = null
+    var cloudGlowEntity: Entity? = null
     var cloudShadowEntity: Entity? = null
     var faceSmile: Entity? = null
     var faceRain: Entity? = null
     var faceSleepy: Entity? = null
     var faceHappy: Entity? = null
+
+    var wishBubbleRoot: Entity? = null
+    var wishIconMap: Map<WeatherType, Entity> = emptyMap()
+    var wishHeartIcon: Entity? = null
 
     var celestialRoot: Entity? = null
     var sunOrbEntity: Entity? = null
@@ -165,12 +170,12 @@ internal fun findChildNamed(root: Entity, targetName: String): Entity? {
 
 internal fun celestialArcPosition(timeOfDay: Float, focusProgress: Float, isFocusRunning: Boolean): Vector3 {
     val t = if (isFocusRunning) (0.38f + focusProgress.coerceIn(0f, 1f) * 0.42f) else timeOfDay.coerceIn(0f, 1f)
-    val arcX = 0.22f + t * 0.17f
+    val arcX = 0.25f + t * 0.12f
     val arcY = if (t < 0.80f) {
         val dayFrac = (t / 0.80f).coerceIn(0f, 1f)
-        0.355f + sin(dayFrac * Math.PI.toFloat()) * 0.075f
+        0.310f + sin(dayFrac * Math.PI.toFloat()) * 0.045f
     } else {
-        0.395f
+        0.335f
     }
     return Vector3(arcX, arcY, 0.04f)
 }
@@ -284,8 +289,13 @@ internal suspend fun populateResidentsAndNightProps(
     islandParent: Entity,
     refs: CloudTownSceneRefs,
 ) {
-    // 4 款造型与帽子/发型各异的黏土绘本小人，支持独立双臂挥手/抱头躲雨
-    val protos = listOf(
+    // 0: 红帽绒球居民，1: 黄宽檐草帽居民，2: 蓝围巾居民（前排中央三位标志性角色）+ 3..9: 日常居民
+    val heroProtos = listOf(
+        runCatching { Entity.loadSuspend("asset://villager_red_hat.usdz") }.getOrNull(),
+        runCatching { Entity.loadSuspend("asset://villager_yellow_hat.usdz") }.getOrNull(),
+        runCatching { Entity.loadSuspend("asset://villager_blue_scarf.usdz") }.getOrNull(),
+    )
+    val crowdProtos = listOf(
         runCatching { Entity.loadSuspend("asset://villager_a.usdz") }.getOrNull(),
         runCatching { Entity.loadSuspend("asset://villager_b.usdz") }.getOrNull(),
         runCatching { Entity.loadSuspend("asset://villager_c.usdz") }.getOrNull(),
@@ -305,32 +315,37 @@ internal suspend fun populateResidentsAndNightProps(
     )
 
     val specs = listOf(
-        // 避雨目标 (sx, sz) 明确聚拢在三栋小屋屋檐正下方 (-0.11..-0.09)；入夜 (nx, nz) 围聚左右路灯旁；雪天 (wx, wz) 围绕右前雪人 (0.26, 0.24)
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.25f,  0.26f, -0.07f,  0.35f, 0f, 0f, -0.25f, -0.10f, -0.33f,  0.16f,  0.14f,  0.20f, -0.21f,  0.28f),
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.08f,  0.36f, -0.24f,  0.29f, 0f, 0f, -0.18f, -0.09f, -0.27f,  0.12f,  0.17f,  0.29f, -0.12f,  0.33f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.04f,  0.36f, -0.14f,  0.24f, 0f, 0f, -0.12f, -0.10f, -0.20f,  0.15f,  0.25f,  0.34f, -0.03f,  0.34f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.20f,  0.34f,  0.03f,  0.23f, 0f, 0f, -0.05f, -0.11f, -0.32f,  0.26f,  0.34f,  0.31f,  0.08f,  0.33f),
-        Spec(ResidentRole.PLAZA_WALK, true,  -0.19f,  0.22f,  0.01f,  0.27f, 0f, 0f,  0.02f, -0.11f, -0.21f,  0.27f,  0.37f,  0.22f, -0.16f,  0.25f),
-        Spec(ResidentRole.PLAZA_WALK, true,   0.02f,  0.25f,  0.18f,  0.32f, 0f, 0f,  0.08f, -0.11f,  0.20f,  0.15f,  0.33f,  0.13f,  0.13f,  0.26f),
-        Spec(ResidentRole.PAIR_CHAT,  false,  0.16f,  0.25f,  0.16f,  0.25f, 0.24f, 0.26f,  0.14f, -0.10f,  0.27f,  0.12f,  0.23f,  0.12f,  0.18f,  0.25f),
-        Spec(ResidentRole.PAIR_CHAT,  false,  0.24f,  0.26f,  0.24f,  0.26f, 0.16f, 0.25f,  0.20f, -0.09f,  0.34f,  0.16f,  0.15f,  0.15f,  0.24f,  0.24f),
-        Spec(ResidentRole.POND_ORBIT, false,  0.17f,  0.02f,  0.17f,  0.02f, 0f, 0f,  0.26f, -0.10f,  0.21f,  0.27f,  0.20f,  0.33f,  0.14f,  0.18f),
-        Spec(ResidentRole.TREE_REST,  false, -0.34f,  0.01f, -0.28f,  0.05f, 0f, 0f, -0.31f, -0.08f,  0.32f,  0.26f,  0.30f,  0.34f, -0.28f,  0.17f),
+        // 前排中央三位标志性居民（0 红帽居中，1 黄草帽居左，2 蓝围巾居右）
+        Spec(ResidentRole.PLAZA_WALK, true,   0.00f,  0.35f, -0.05f,  0.31f, 0f, 0f, -0.05f, -0.11f, -0.22f,  0.22f,  0.17f,  0.29f,  0.00f,  0.37f),
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.14f,  0.33f, -0.23f,  0.27f, 0f, 0f, -0.22f, -0.10f, -0.31f,  0.18f,  0.14f,  0.21f, -0.13f,  0.34f),
+        Spec(ResidentRole.PLAZA_WALK, true,   0.14f,  0.33f,  0.22f,  0.27f, 0f, 0f,  0.08f, -0.11f,  0.22f,  0.18f,  0.25f,  0.34f,  0.13f,  0.34f),
+        // 其余广场漫步与交互居民（后排）
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.25f,  0.23f, -0.08f,  0.22f, 0f, 0f, -0.15f, -0.10f, -0.33f,  0.26f,  0.34f,  0.31f, -0.19f,  0.24f),
+        Spec(ResidentRole.PLAZA_WALK, true,  -0.05f,  0.23f,  0.09f,  0.25f, 0f, 0f,  0.02f, -0.11f, -0.24f,  0.12f,  0.37f,  0.22f, -0.07f,  0.23f),
+        Spec(ResidentRole.PLAZA_WALK, true,   0.06f,  0.24f, -0.04f,  0.21f, 0f, 0f, -0.27f, -0.09f,  0.28f,  0.12f,  0.33f,  0.13f,  0.08f,  0.23f),
+        Spec(ResidentRole.PAIR_CHAT,  false,  0.19f,  0.22f,  0.19f,  0.22f, 0.27f, 0.23f,  0.14f, -0.10f,  0.34f,  0.16f,  0.23f,  0.12f,  0.19f,  0.24f),
+        Spec(ResidentRole.PAIR_CHAT,  false,  0.27f,  0.23f,  0.27f,  0.23f, 0.19f, 0.22f,  0.20f, -0.09f,  0.21f,  0.27f,  0.15f,  0.15f,  0.27f,  0.23f),
+        Spec(ResidentRole.POND_ORBIT, false,  0.17f,  0.02f,  0.17f,  0.02f, 0f, 0f,  0.26f, -0.10f,  0.32f,  0.26f,  0.20f,  0.33f, -0.27f,  0.22f),
+        Spec(ResidentRole.TREE_REST,  false, -0.34f,  0.01f, -0.28f,  0.05f, 0f, 0f, -0.31f, -0.08f, -0.16f,  0.15f,  0.30f,  0.34f,  0.00f,  0.21f),
     )
 
     val cloneIndependent = Entity.CloneOptions(recursive = true, shouldShareMaterialInstance = false)
-    val usedFirst = BooleanArray(4)
+    val usedCrowdFirst = BooleanArray(crowdProtos.size)
     val builtResidents = mutableListOf<ResidentActor>()
 
     specs.forEachIndexed { idx, sp ->
-        val pIdx = idx % protos.size
-        val src = protos[pIdx] ?: return@forEachIndexed
-        val inst = if (!usedFirst[pIdx]) {
-            usedFirst[pIdx] = true
-            src
+        val inst = if (idx < heroProtos.size) {
+            heroProtos[idx]
         } else {
-            src.clone(cloneIndependent) ?: return@forEachIndexed
-        }
+            val cIdx = (idx - heroProtos.size) % crowdProtos.size
+            val src = crowdProtos[cIdx]
+            if (src != null && !usedCrowdFirst[cIdx]) {
+                usedCrowdFirst[cIdx] = true
+                src
+            } else {
+                src?.clone(cloneIndependent)
+            }
+        } ?: return@forEachIndexed
         inst.enabled = true
         val hy = meadowHeightLocal(sp.hx, sp.hz)
         inst.components.set(
@@ -537,11 +552,18 @@ internal fun applyWeatherToScene(
         }
     }
 
-    // 2. 天际日月弧线与入场温润光脉冲
-    refs.sunOrbEntity?.enabled = (!isNight && weather != WeatherType.RAIN)
+    // 2. 天际日月弧线与显隐（下雨/下雪均隐藏太阳；弧线位移由 30fps 主循环平滑驱动 ~1.5s）
+    refs.sunOrbEntity?.enabled = (!isNight && weather != WeatherType.RAIN && weather != WeatherType.SNOW)
     refs.moonOrbEntity?.enabled = isNight
-    val arcPos = celestialArcPosition(timeOfDay, focusProgress, isFocusRunning)
-    refs.celestialRoot?.components?.get<TransformComponent>()?.setPosition(arcPos)
+    if (refs.celestialRoot?.components?.get<TransformComponent>() == null) {
+        refs.celestialRoot?.components?.set(
+            TransformComponent(
+                celestialArcPosition(timeOfDay, focusProgress, isFocusRunning),
+                Rotation3D(0f, RotationAxis3D.Y).toQuaternion(),
+                Vector3(1f, 1f, 1f),
+            )
+        )
+    }
 
     val sunTone = when (dayPhase) {
         DayPhase.DAWN -> Color4(1.0f, 0.76f, 0.84f, 1f)
@@ -550,7 +572,7 @@ internal fun applyWeatherToScene(
     }
     val pulseGlow = if (onboardingActive) 1.05f else 0.88f
     refs.sunOrbEntity?.let {
-        tintSubtree(it, sunTone, Color4(sunTone.red * pulseGlow, sunTone.green * 0.65f, sunTone.blue * 0.22f, 1f))
+        styleMeshNamed(it, "SunCore", sunTone, Color4(sunTone.red * pulseGlow, sunTone.green * 0.65f, sunTone.blue * 0.22f, 1f), 0.95f)
     }
 
     // 3. 居民肤色（提升温暖度并降低苍白感，夜晚适度收敛）

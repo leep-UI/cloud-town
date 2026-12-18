@@ -1,5 +1,10 @@
 package com.example.cloudtown.p62c0a1b.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,10 +44,10 @@ import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 
 /**
  * 窗口一：「气象与氛围控制台」
- * - 5 种天气快捷切换（与 3D 拖云/拨太阳球双向实时同步）
- * - 原生 PICO SpatialUI Slider 四轨独立滑块（雨声、风声、虫鸣、轻音）与总静音开关
+ * - 5 种天气快捷切换（与 3D 点击云朵/日月球双向实时同步）
+ * - 原生 PICO SpatialUI Slider 四轨独立滑块（雨声、风声、虫鸣、轻音，默认 40%）与总静音开关
  * - 专注/放空倒计时（1分演示、15分、25分、45分）
- * - 支持收起成极小胶囊或弹出为 PICO OS 6 独立可钉墙浮窗
+ * - 支持收起成极小胶囊或弹出为独立可自由摆放浮窗
  */
 @Composable
 fun WeatherControlWindow(
@@ -57,11 +63,27 @@ fun WeatherControlWindow(
     isDetached: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val breathAlpha = if (!uiState.hasInteractedWeather) {
+        val transition = rememberInfiniteTransition(label = "WeatherBreathHalo")
+        val animated by transition.animateFloat(
+            initialValue = 0.20f,
+            targetValue = 0.60f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "WeatherBreathAlpha",
+        )
+        animated
+    } else {
+        0f
+    }
+
     CloudTownGlassPanel(
         palette = palette,
         modifier = modifier
-            .width(262.dp)
-            .height(512.dp),
+            .width(290.dp)
+            .height(518.dp),
     ) {
         Column(
             modifier = Modifier
@@ -77,7 +99,7 @@ fun WeatherControlWindow(
             ) {
                 Text(
                     text = "气象与氛围",
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     style = PicoTheme.typography.titleMedium,
                     color = palette.titleColor,
@@ -126,48 +148,67 @@ fun WeatherControlWindow(
             ) {
                 WeatherType.entries.forEach { weather ->
                     val isSelected = uiState.currentWeather == weather
+                    val showBreathRing = isSelected && !uiState.hasInteractedWeather
                     val containerColor = if (isSelected) palette.cardActiveSurface else palette.cardSurface
                     val contentColor = if (isSelected) palette.accentContentColor else palette.titleColor
 
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(containerColor)
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) palette.accentColor else palette.borderColor.copy(alpha = 0.50f),
-                                shape = RoundedCornerShape(10.dp),
-                            )
-                            .spatialHoverEffect()
-                            .clickable { onSelectWeather(weather) }
-                            .semantics { contentDescription = "切换天气_${weather.displayName}" }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .then(
+                                if (showBreathRing) {
+                                    Modifier
+                                        .border(
+                                            width = 3.dp,
+                                            color = palette.accentColor.copy(alpha = breathAlpha),
+                                            shape = RoundedCornerShape(12.dp),
+                                        )
+                                        .padding(2.dp)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     ) {
-                        WeatherGlyphIcon(
-                            weather = weather,
-                            tint = contentColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = weather.displayName,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            style = PicoTheme.typography.titleSmall,
-                            color = contentColor,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isSelected) {
-                            Text(
-                                text = if (weather == WeatherType.RAIN && uiState.isCloudOverFlowerbed) "局部落雨" else "同步中",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = PicoTheme.typography.labelSmall,
-                                color = contentColor,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(containerColor)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) palette.accentColor else palette.borderColor.copy(alpha = 0.50f),
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .spatialHoverEffect()
+                                .clickable { onSelectWeather(weather) }
+                                .semantics { contentDescription = "切换天气_${weather.displayName}" }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            WeatherGlyphIcon(
+                                weather = weather,
+                                tint = contentColor,
+                                modifier = Modifier.size(18.dp),
                             )
+                            Text(
+                                text = weather.displayName,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = PicoTheme.typography.titleSmall,
+                                color = contentColor,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isSelected) {
+                                Text(
+                                    text = if (weather == WeatherType.RAIN && uiState.isCloudOverFlowerbed) "局部落雨" else "同步中",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = PicoTheme.typography.labelSmall,
+                                    color = contentColor,
+                                )
+                            }
                         }
                     }
                 }

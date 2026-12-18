@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 
 /**
  * 窗口二：「因果观测台」
- * - 实时时间流卡片逐格点亮当前天象/拖云/拨太阳引发的连锁反应
+ * - 实时时间流卡片逐格点亮当前天象/点击云朵与日月引发的连锁反应
  * - 显示当前居民情绪氛围标签、心愿进度与窗口联动开关
  */
 @Composable
@@ -90,7 +90,7 @@ fun WishCenterWindow(
                 ) {
                     Text(
                         text = "《云朵小镇》",
-                        fontSize = 18.sp,
+                        fontSize = 21.sp,
                         fontWeight = FontWeight.Bold,
                         style = PicoTheme.typography.titleLarge,
                         color = palette.titleColor,

@@ -69,8 +69,8 @@ fun SeasonAtlasWindow(
         palette = palette,
         highlighted = glowActive,
         modifier = modifier
-            .width(272.dp)
-            .height(496.dp),
+            .width(304.dp)
+            .height(512.dp),
     ) {
         Column(
             modifier = Modifier
@@ -78,7 +78,7 @@ fun SeasonAtlasWindow(
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 标题 + 计数 + 独立/收起按钮
+            // 标题 + 主题色突出状态徽章 + 独立/收起按钮
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -92,21 +92,21 @@ fun SeasonAtlasWindow(
                     color = palette.titleColor,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(palette.badgeBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(palette.accentColor)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = "${uiState.unlockedStamps.size}/${TownWish.entries.size} · 专注${uiState.focusCompletedCount}",
-                            fontSize = 12.5.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.labelMedium,
-                            color = palette.badgeText,
+                            color = palette.accentContentColor,
                         )
                     }
                     if (onDetach != null && !isDetached) {
@@ -260,13 +260,22 @@ fun SeasonAtlasWindow(
                 }
                 Text(
                     text = activePostcard?.message ?: "完成心愿、专注或温和照拂，小人会抬头挥手寄出明信片（本地保存）。",
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.Medium,
                     style = PicoTheme.typography.bodySmall,
                     color = if (activePostcard != null) palette.bodyColor else palette.mutedColor,
                 )
             }
+
+            Text(
+                text = "未来演进：四季主题岛 · 真实天气同步 · 双人共享浮空岛",
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                maxLines = 2,
+                style = PicoTheme.typography.labelSmall,
+                color = palette.mutedColor,
+            )
 
             Button(
                 onClick = onRestart,

@@ -58,10 +58,10 @@ private const val TAG_MR = "CloudTownMR"
 /**
  * 《云朵小镇 · Cloud Town》原生 MR 治愈角落主编排：
  * - StageStyle.Mixed 开启真实 MR 透视背景 + PlaneTrackingManager 扫描真实桌面
- * - 3D 体积主舞台（70%-80% 宽） + 3 座可折叠/拖拽/独立摆放悬浮窗：
+ * - 3D 体积主舞台（70%-80% 宽） + 3 座可折叠/独立摆放悬浮窗：
  *   1) 首次进入默认克制：主舞台 + 左窗「气象与氛围控制台」突出；中/右窗收起为极简入口胶囊
- *   2) 轻柔入场引导提示：拖动云朵至花圃降雨 · 拨动太阳球切换昼夜
- *   3) 窗口支持手势拖拽调节三维位置与深度，或点击「独立」弹出 PICO OS 6 独立浮窗自由摆放
+ *   2) 轻柔入场引导提示：点云朵或选天气为花圃降雨 · 点太阳/月亮球切昼夜
+ *   3) 窗口支持点击「独立」弹出独立浮窗自由摆放
  */
 @Composable
 fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
@@ -79,7 +79,7 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
 
     // 环绕浮窗三维偏移：左右窗外移后退、中窗下移，确保与 3D 岛屿/云朵/风车/日月/居民零重叠且完整入框
     var leftWinOffset by remember { mutableStateOf(DpOffset3D((-10).dp, 8.dp, (-22).dp)) }
-    var rightWinOffset by remember { mutableStateOf(DpOffset3D(10.dp, 8.dp, (-22).dp)) }
+    var rightWinOffset by remember { mutableStateOf(DpOffset3D(18.dp, 8.dp, (-22).dp)) }
     var causalWinOffset by remember { mutableStateOf(DpOffset3D(0.dp, 0.dp, 28.dp)) }
 
     // 1. 打开原生 MR 透视 Mixed Stage
@@ -154,10 +154,10 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
         )
     }
 
-    // 首次进入轻柔一句话引导条（置于前平面 z=1.0f 顶部 y=0.14f，绝不被 3D 云朵遮挡）
+    // 首次进入轻柔一句话引导条（置于前平面 z=1.0f y=0.21f，确保完全不裁顶且位于云朵上方）
     if (uiState.onboardingActive) {
         Augment(
-            anchor = NormalizedPoint3D(0.5f, 0.14f, 1.0f),
+            anchor = NormalizedPoint3D(0.5f, 0.21f, 1.0f),
             alignment = AugmentContentAlignment.TopCenter,
             offset = DpOffset3D(0.dp, 0.dp, 40.dp),
             cornerRadius = 16.dp,
@@ -177,7 +177,7 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "点击云朵切换天气 · 点击日月切换昼夜 · 凑近听空间声场",
+                            text = "点云朵或选天气为花圃降雨 · 点太阳/月亮球切昼夜 · 凑近听空间声场",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             style = PicoTheme.typography.bodyMedium,
@@ -253,7 +253,7 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
 
     // 窗口二：下方前缘「因果观测台」（下移避让加厚岛屿底座，同时保持底部完整不裁切）
     Augment(
-        anchor = NormalizedPoint3D(0.5f, 0.825f, 1.0f),
+        anchor = NormalizedPoint3D(0.5f, 0.83f, 1.0f),
         alignment = AugmentContentAlignment.BottomCenter,
         offset = causalWinOffset,
         rotation3D = Rotation3D(-4f, RotationAxis3D.X),
@@ -290,7 +290,7 @@ fun CloudTownExperience(stateHolder: CloudTownStateHolder) {
                         },
                         modifier = Modifier
                             .width(536.dp)
-                            .height(148.dp),
+                            .height(146.dp),
                     )
                 }
             } else {

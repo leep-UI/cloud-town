@@ -45,7 +45,7 @@ fun mainApp(scope: SpatialAppScope) =
             }
         }
 
-        // 独立可系统拖拽摆放/钉墙的「气象与氛围控制台」WindowContainer
+        // 独立可自由摆放的「气象与氛围控制台」WindowContainer
         WindowContainer(
             id = CLOUD_TOWN_WEATHER_WIN_ID,
             form = Form.Planar,
@@ -77,7 +77,7 @@ fun mainApp(scope: SpatialAppScope) =
             }
         }
 
-        // 独立可系统拖拽摆放/钉墙的「因果观测台」WindowContainer
+        // 独立可自由摆放的「因果观测台」WindowContainer
         WindowContainer(
             id = CLOUD_TOWN_CAUSAL_WIN_ID,
             form = Form.Planar,
@@ -107,7 +107,7 @@ fun mainApp(scope: SpatialAppScope) =
             }
         }
 
-        // 独立可系统拖拽摆放/钉墙的「云端手账 / 愿望信箱」WindowContainer
+        // 独立可自由摆放的「云端手账 / 愿望信箱」WindowContainer
         WindowContainer(
             id = CLOUD_TOWN_ATLAS_WIN_ID,
             form = Form.Planar,

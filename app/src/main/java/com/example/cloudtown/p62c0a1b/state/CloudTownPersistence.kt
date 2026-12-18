@@ -76,10 +76,10 @@ class SharedPrefsCloudTownStorage(context: Context) : CloudTownStorage {
 
             val volsObj = root.optJSONObject("audioVolumes")
             val volumes = AudioTrackVolumes(
-                rain = (volsObj?.optDouble("rain", 0.70) ?: 0.70).toFloat().coerceIn(0f, 1f),
-                wind = (volsObj?.optDouble("wind", 0.70) ?: 0.70).toFloat().coerceIn(0f, 1f),
-                crickets = (volsObj?.optDouble("crickets", 0.70) ?: 0.70).toFloat().coerceIn(0f, 1f),
-                music = (volsObj?.optDouble("music", 0.70) ?: 0.70).toFloat().coerceIn(0f, 1f),
+                rain = (volsObj?.optDouble("rain", 0.40) ?: 0.40).toFloat().coerceIn(0f, 1f),
+                wind = (volsObj?.optDouble("wind", 0.40) ?: 0.40).toFloat().coerceIn(0f, 1f),
+                crickets = (volsObj?.optDouble("crickets", 0.40) ?: 0.40).toFloat().coerceIn(0f, 1f),
+                music = (volsObj?.optDouble("music", 0.40) ?: 0.40).toFloat().coerceIn(0f, 1f),
             )
 
             val focusLogs = mutableListOf<String>()

@@ -9,6 +9,15 @@ import com.example.cloudtown.p62c0a1b.state.AudioTrack
 import com.example.cloudtown.p62c0a1b.state.AudioTrackVolumes
 import com.example.cloudtown.p62c0a1b.state.WeatherType
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
 private const val TAG_AUDIO = "CloudTownAudio"
 
 /**
@@ -38,6 +47,9 @@ class CloudTownAudioManager(private val context: Context) {
     private val cloudTapSoundId: Int
     private val wishCompleteSoundId: Int
     private val focusCompleteSoundId: Int
+    private val fadeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var fadeJob: Job? = null
+    private val currentGains = FloatArray(AudioTrack.entries.size) { 0f }
 
     init {
         val attrs = AudioAttributes.Builder()
@@ -75,17 +87,29 @@ class CloudTownAudioManager(private val context: Context) {
         enabled: Boolean,
         volumes: AudioTrackVolumes,
     ) {
-        if (!enabled) {
-            tracks.forEach { pauseTrack(it) }
-            Log.i(TAG_AUDIO, "All 4 ambience tracks paused (master muted)")
-            return
+        val targetGains = if (!enabled) {
+            FloatArray(tracks.size) { 0f }
+        } else {
+            FloatArray(tracks.size) { idx ->
+                val track = tracks[idx].track
+                (volumes.volumeOf(track).coerceIn(0f, 1f) * weatherWeightForTrack(weather, track)).coerceIn(0f, 1f)
+            }
         }
-
-        tracks.forEach { loop ->
-            val userVol = volumes.volumeOf(loop.track).coerceIn(0f, 1f)
-            val weatherWeight = weatherWeightForTrack(weather, loop.track)
-            val effectiveGain = (userVol * weatherWeight).coerceIn(0f, 1f)
-            updateTrackPlayback(loop, effectiveGain)
+        fadeJob?.cancel()
+        val startGains = currentGains.copyOf()
+        fadeJob = fadeScope.launch {
+            val steps = 20
+            val stepMs = 50L
+            for (s in 1..steps) {
+                if (!isActive) break
+                val frac = s / steps.toFloat()
+                tracks.forEachIndexed { i, loop ->
+                    val gain = (startGains[i] + (targetGains[i] - startGains[i]) * frac).coerceIn(0f, 1f)
+                    currentGains[i] = gain
+                    updateTrackPlayback(loop, gain)
+                }
+                if (s < steps) delay(stepMs)
+            }
         }
     }
 
@@ -214,6 +238,8 @@ class CloudTownAudioManager(private val context: Context) {
     }
 
     fun release() {
+        fadeJob?.cancel()
+        fadeScope.cancel()
         tracks.forEach { releaseTrack(it) }
         runCatching { soundPool.release() }
     }

@@ -35,6 +35,11 @@ class CloudTownStateHolderTest {
         assertFalse(s.showCausalWindow)
         assertFalse(s.showAtlasWindow)
         assertTrue(s.onboardingActive)
+        assertFalse(s.hasInteractedWeather)
+        assertEquals(0.40f, s.audioVolumes.rain, 0.001f)
+        assertEquals(0.40f, s.audioVolumes.wind, 0.001f)
+        assertEquals(0.40f, s.audioVolumes.crickets, 0.001f)
+        assertEquals(0.40f, s.audioVolumes.music, 0.001f)
     }
 
     @Test
@@ -49,6 +54,7 @@ class CloudTownStateHolderTest {
         assertTrue(s.feedbackMessage.contains("下雨"))
         assertFalse(s.isCelebration)
         assertFalse(s.onboardingActive)
+        assertTrue(s.hasInteractedWeather)
     }
 
     @Test
@@ -114,7 +120,7 @@ class CloudTownStateHolderTest {
         val storage = InMemoryCloudTownStorage()
         val holder = CloudTownStateHolder(storage)
 
-        // 1. 拖云至干枯花圃上方 -> 触发局部落雨与花圃绽放并完成心愿 1
+        // 1. 触发局部落雨与花圃绽放并完成心愿 1
         holder.onCloudDragged(offsetX = -0.16f, offsetZ = 0.05f, overFlowerbed = true)
         val rainState = holder.uiState.value
         assertEquals(WeatherType.RAIN, rainState.currentWeather)
@@ -129,7 +135,7 @@ class CloudTownStateHolderTest {
         assertTrue(sunnyState.showPostRainRainbow)
         assertEquals(2, sunnyState.completedWishCount)
 
-        // 3. 拨动太阳球体验晨曦/黄昏/静夜四段色温
+        // 3. 调节太阳球体验晨曦/黄昏/静夜四段色温
         holder.onSunOrbScrubbed(0.12f)
         assertEquals(DayPhase.DAWN, holder.uiState.value.dayPhase)
         holder.onSunOrbScrubbed(0.70f)
@@ -138,7 +144,7 @@ class CloudTownStateHolderTest {
         assertEquals(DayPhase.NIGHT, holder.uiState.value.dayPhase)
         assertEquals(WeatherType.NIGHT, holder.uiState.value.currentWeather)
 
-        // 4. 轻扫风车与头显凑近关注
+        // 4. 点击风车与头显凑近关注
         holder.onWindmillSwiped(1.2f)
         assertEquals(1, holder.uiState.value.windmillBoostTick)
         holder.onHmdProximityChanged(distanceMeters = 0.55f, isLeanedIn = true)
